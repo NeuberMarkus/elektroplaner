@@ -1,0 +1,36 @@
+#cloud-config
+# Grundeinrichtung des Servers – beim Anlegen bei Hetzner unter „Cloud config“ komplett einfügen.
+# Installiert Docker (aus Ubuntu), Firewall, automatische Sicherheitsupdates und legt die Ordner an.
+ssh_pwauth: false
+disable_root: false
+package_update: true
+package_upgrade: true
+packages:
+  - docker.io
+  - docker-compose-v2
+  - ufw
+  - fail2ban
+  - unattended-upgrades
+  - curl
+runcmd:
+  # Firewall: nur SSH, HTTP und HTTPS
+  - ufw default deny incoming
+  - ufw default allow outgoing
+  - ufw allow 22/tcp
+  - ufw allow 80/tcp
+  - ufw allow 443/tcp
+  - ufw --force enable
+  # Anmeldung am Server nur noch mit Schlüssel (kein Passwort)
+  - sed -i 's/^#\?PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd_config
+  - systemctl restart ssh || systemctl restart sshd || true
+  - systemctl enable --now docker fail2ban unattended-upgrades
+  # Ordner für Programm und Daten
+  - mkdir -p /opt/elektroplaner/daten /opt/elektroplaner/upload
+  - chown 1000:1000 /opt/elektroplaner/daten
+  # Vorläufige Internet-Adresse <IP>.sslip.io (später auf eigene Adresse umstellbar) und Einrichtungs-Schlüssel
+  - |
+    IP=$(curl -fsS http://169.254.169.254/hetzner/v1/metadata/public-ipv4 || hostname -I | awk '{print $1}')
+    if [ ! -f /opt/elektroplaner/.env ]; then
+      printf "DOMAIN=%s.sslip.io\nSETUP_KEY=%s\n" "$(echo "$IP" | tr . -)" "$(openssl rand -hex 8)" > /opt/elektroplaner/.env
+      chmod 600 /opt/elektroplaner/.env
+    fi

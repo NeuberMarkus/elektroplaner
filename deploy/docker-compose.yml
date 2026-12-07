@@ -1,0 +1,37 @@
+# Elektroplaner auf dem Server: App + Caddy (HTTPS mit automatischem Let's-Encrypt-Zertifikat)
+# Wird von server-install.sh gestartet; Einstellungen stehen in /opt/elektroplaner/.env (DOMAIN, SETUP_KEY)
+services:
+  app:
+    build: ..
+    restart: unless-stopped
+    environment:
+      - PUBLIC=1
+      - SETUP_KEY=${SETUP_KEY:-}
+    volumes:
+      - /opt/elektroplaner/daten:/data
+    expose:
+      - "3000"
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [app]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - DOMAIN=${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  caddy_data: {}
+  caddy_config: {}

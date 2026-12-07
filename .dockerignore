@@ -1,0 +1,13 @@
+node_modules
+client/dist
+daten
+.claude
+.git
+.github
+.env
+.env.*
+*.pdf
+*.tar
+*.db
+*.log
+deploy/server-adresse.txt

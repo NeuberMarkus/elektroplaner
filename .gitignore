@@ -1,0 +1,32 @@
+# Abhängigkeiten und gebaute Oberfläche
+node_modules/
+client/dist/
+
+# Echte Daten – niemals hochladen
+daten/
+*.db
+*.db-wal
+*.db-shm
+*.pdf
+*.tar
+
+# Logo der Firma (wird nur beim ersten lokalen Start übernommen, im Container über „Verwaltung“ hochladen)
+Logo*.png
+Logo*.jpg
+Logo*.jpeg
+
+# Einstellungen und Geheimnisse
+.env
+.env.*
+!.env.example
+deploy/server-adresse.txt
+*.pem
+*.key
+*_ed25519*
+
+# Lokale Werkzeug-Einstellungen
+.claude/
+.vscode/
+*.log
+Thumbs.db
+desktop.ini

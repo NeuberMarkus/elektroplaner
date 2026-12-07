@@ -1,0 +1,8 @@
+# HTTPS-Vorschaltserver: holt und erneuert das Zertifikat automatisch
+{$DOMAIN} {
+	encode gzip
+	request_body {
+		max_size 300MB
+	}
+	reverse_proxy app:3000
+}

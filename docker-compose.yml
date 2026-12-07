@@ -1,0 +1,26 @@
+# Elektroplaner – Stack für Portainer (oder lokal: docker compose up -d)
+# Alle Einstellungen haben Standardwerte; ändern über Umgebungsvariablen (siehe .env.example / README.md).
+services:
+  elektroplaner:
+    image: ${IMAGE:-ghcr.io/neubermarkus/elektroplaner:latest}
+    container_name: elektroplaner
+    restart: unless-stopped
+    ports:
+      - "${HOST_PORT:-3000}:3000"
+    environment:
+      - TZ=${TZ:-Europe/Berlin}
+      - PUBLIC=${PUBLIC:-0}
+      - SETUP_KEY=${SETUP_KEY:-}
+      - BACKUP_KEEP_DAYS=${BACKUP_KEEP_DAYS:-30}
+    volumes:
+      # Datenbank, PDFs, Dateien, Logo und Sicherungen
+      - ${DATA_PATH:-elektroplaner-daten}:/data
+    stop_grace_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  elektroplaner-daten: {}
