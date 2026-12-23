@@ -196,7 +196,10 @@ const BASE_SYMBOLS: SymbolDef[] = [
 ];
 
 // Symbole aus der AutoCAD-Legende (automatisch umgewandelt, siehe tools/dxf2sym.mjs) – nach den eigenen Neuber-Symbolen einsortieren
-const CAD_ORDER = ['Installationen', 'Beleuchtung', 'Datentechnik / IT', 'Türsprechanlage', 'Brandmeldeanlage', 'Einbruchmeldeanlage', 'Videoanlage', 'Zutrittskontrolle'];
+const CAD_ORDER = ['Installationen', 'Beleuchtung', 'Sicherheitsbeleuchtung', 'Datentechnik / IT', 'Türsprechanlage', 'Brandmeldeanlage', 'Einbruchmeldeanlage', 'Videoanlage', 'Zutrittskontrolle'];
+// Sicherheitsbeleuchtung liegt in der CAD-Legende bei der Beleuchtung – hier als eigener Ordner (samt Notleuchte)
+const isSafetyLight = (id: string) => /^cad_bef_/.test(id) || id === 'notl';
+for (const s of [...CAD_SYMBOLS, ...BASE_SYMBOLS]) if (isSafetyLight(s.id)) s.category = 'CAD · Sicherheitsbeleuchtung';
 const cadRank = (c: string) => { const i = CAD_ORDER.indexOf(c.replace('CAD · ', '')); return i < 0 ? 99 : i; };
 const cadSorted = CAD_SYMBOLS.map((s, i) => ({ s, i })).sort((a, b) => cadRank(a.s.category) - cadRank(b.s.category) || a.i - b.i).map((x) => x.s);
 const nbCount = BASE_SYMBOLS.filter((s) => s.category === NB).length;
@@ -205,7 +208,7 @@ export const SYMBOLS: SymbolDef[] = [...BASE_SYMBOLS.slice(0, nbCount), ...cadSo
 // Gruppen wie in der CAD-Legende: Leuchten → Beleuchtung (gelb mit rotem Rand),
 // Not-/Sicherheitsbeleuchtung → Sicherheitsbeleuchtung (grün), Leuchtenauslass bleibt Elektro (blau)
 for (const s of SYMBOLS) {
-  if (/^cad_bef_/.test(s.id) || s.id === 'notl') s.defaultGroup = 'Sicherheitsbeleuchtung';
+  if (isSafetyLight(s.id)) s.defaultGroup = 'Sicherheitsbeleuchtung';
   else if ((s.category === 'CAD · Beleuchtung' && !/^cad_bel_aus_/.test(s.id)) || s.category === 'Leuchten' || s.id === 'nb_strahler' || s.id === 'nb_voute') s.defaultGroup = 'Beleuchtung';
 }
 export const isCadCategory = (c: string) => c.startsWith('CAD · ');

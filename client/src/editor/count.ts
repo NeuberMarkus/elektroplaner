@@ -76,11 +76,11 @@ export function countByRoom(items: Item[], groups: TradeGroup[], massstab: strin
 // ---------------- Mehrere Pläne (z. B. EG, OG, DG) und Zwischensummen je Art
 
 /** Reihenfolge der Arten in Zählung und Excel, danach alphabetisch */
-const ART_ORDER = ['Steckdosen', 'Schalter / Taster', 'Leuchten', 'Leuchtenauslässe', 'Anschlüsse', 'Rahmen', 'KNX', 'Netzwerk / TV', 'Sprechanlage', 'Brandmeldeanlage', 'Einbruchmeldeanlage'];
+const ART_ORDER = ['Steckdosen', 'Schalter / Taster', 'Leuchten', 'Sicherheitsbeleuchtung', 'Leuchtenauslässe', 'Anschlüsse', 'Rahmen', 'KNX', 'Netzwerk / TV', 'Sprechanlage', 'Brandmeldeanlage', 'Einbruchmeldeanlage'];
 /** Ordner, die für sich schon eine Art sind – hier zählt der Name nicht (ein „Klingeltaster“ ist kein Lichttaster) */
 const ART_OF_FOLDER: Record<string, string> = {
   Rahmen: 'Rahmen', KNX: 'KNX', 'Netzwerk / TV': 'Netzwerk / TV', 'Datentechnik / IT': 'Netzwerk / TV',
-  Sprechanlage: 'Sprechanlage', Türsprechanlage: 'Sprechanlage', Brandmelder: 'Brandmeldeanlage', Brandmeldeanlage: 'Brandmeldeanlage',
+  Sicherheitsbeleuchtung: 'Sicherheitsbeleuchtung', Sprechanlage: 'Sprechanlage', Türsprechanlage: 'Sprechanlage', Brandmelder: 'Brandmeldeanlage', Brandmeldeanlage: 'Brandmeldeanlage',
   EMA: 'Einbruchmeldeanlage', Einbruchmeldeanlage: 'Einbruchmeldeanlage', Videoanlage: 'Videoanlage', Zutrittskontrolle: 'Zutrittskontrolle',
 };
 

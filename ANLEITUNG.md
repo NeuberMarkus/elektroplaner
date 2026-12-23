@@ -292,6 +292,8 @@ Flächen der Symbole (Haken „eigene“). Plan, PDF, Legende und Stückliste ze
   | EMA (auch Video/Zutritt) | grün |
   Fehlende Gruppen (Beleuchtung, Sicherheitsbeleuchtung) werden angelegt; Sprechanlage und KNX bleiben, wie sie sind.
 - **Neu eingefügte** Leuchten kommen automatisch in die Gruppe Beleuchtung bzw. Sicherheitsbeleuchtung.
+  Die Symbole der Sicherheitsbeleuchtung haben links im Plan und in der Symbol-Bibliothek einen eigenen Ordner
+  („CAD · Sicherheitsbeleuchtung“) und in der Zählung eine eigene Zwischensumme.
   **Bereits gesetzte** Betriebsmittel behalten ihre Gruppe – zum Umstellen im Plan auswählen (z. B. mit Auswahlrahmen) und rechts die Gruppe ändern.
 
 ## Stammdaten (eigene Betriebsmittel)
