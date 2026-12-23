@@ -129,6 +129,19 @@ docker exec elektroplaner node server/backup.js vor-update
 Neue Versionsnummer veröffentlichen: in `package.json` die Version erhöhen und einen Tag pushen
 (`git tag v1.1.0 && git push --tags`). Das Image erhält dann zusätzlich die Tags `1.1.0` und `1.1`.
 
+## Mit Claude weiterentwickeln (Handy, iPad, jeder PC)
+
+1. In der Claude-App (oder im Browser auf `claude.ai/code`) mit demselben Claude-Konto anmelden und **Code** öffnen.
+2. Beim ersten Mal GitHub verbinden und das Repository `NeuberMarkus/elektroplaner` freigeben.
+3. Eine **Cloud**-Sitzung mit diesem Repository und dem Zweig `main` starten und beschreiben, was sich ändern soll.
+   Die Regeln für das Projekt liest Claude aus [CLAUDE.md](CLAUDE.md).
+4. Claude legt die Änderung als eigenen Zweig bzw. **Pull Request** ab. Erst mit **Merge** auf GitHub kommt sie
+   nach `main`, und das Docker-Image wird neu gebaut.
+5. Auf dem Büro-PC den Elektroplaner beenden und **„Elektroplaner aktualisieren.bat“** doppelklicken.
+   Die Datenbank wird vorher gesichert.
+
+Baustellen und Pläne liegen nicht auf GitHub. Claude sieht sie in einer Cloud-Sitzung nicht.
+
 ## Lokaler Start
 
 Voraussetzung: Docker (bzw. Docker Desktop).
