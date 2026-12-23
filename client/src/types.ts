@@ -234,6 +234,9 @@ export interface Article {
   note: string;
   /** Symbol gedreht: 0, 90, 180 oder 270 Grad im Uhrzeigersinn */
   rotation?: number;
+  /** eigene Farben außen (Linien) / innen (Fläche), leer = wie Symbol bzw. Gruppe */
+  lineColor?: string;
+  fillColor?: string;
   deleted: boolean;
 }
 

@@ -24,10 +24,11 @@ export function patchSymbol(id: string, fn: (o: LibOverride) => LibOverride | nu
   return saveLibrary(next);
 }
 
-/** Zeichnung eines Symbols speichern (null = wie im Standard bzw. wie geliefert) */
-export function saveSymbolDrawing(id: string, prims: SymbolPrim[] | null) {
+/** Zeichnung eines Symbols speichern (null = wie im Standard bzw. wie geliefert), auf Wunsch mit eigenen Farben (null = wie im Standard) */
+export function saveSymbolDrawing(id: string, prims: SymbolPrim[] | null, colors?: { line: string | null; fill: string | null }) {
   return patchSymbol(id, (o) => {
     if (prims && prims.length) o.prims = prims; else delete o.prims;
+    if (colors) for (const k of ['line', 'fill'] as const) { if (colors[k] === null) delete o[k]; else o[k] = colors[k] || 'group'; }
     return o;
   });
 }

@@ -39,6 +39,7 @@ Web-App für Elektroplanung direkt in PDF-Grundrissen (Büro am PC, Monteure am 
 | `client/src/editor/pdfStyles.ts` | Linien nach Stift erkennen und ausblenden (Möbel-Ebenen, Ausnahmen) |
 | `client/src/editor/exportPdf.ts`, `exportExcel.ts` | Ausgabe als PDF und Excel |
 | `client/src/symbols.ts`, `symbols-cad.ts` | Symbole |
+| `client/src/symbolFill.ts` | eigene Farben je Symbol (Innenfläche ermitteln); gezeichnet wird immer `drawPrims(sym)`, nicht `sym.prims` |
 | `client/src/types.ts` | Datenmodell der Pläne |
 | `ANLEITUNG.md` | Bedienungsanleitung – bei neuen oder geänderten Funktionen mitpflegen |
 | `README.md`, `ONLINE.md`, `deploy/` | Betrieb mit Docker/Portainer bzw. auf einem eigenen Server |

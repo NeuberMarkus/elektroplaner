@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { STROKE, fillOf, getLibOwn, getSymbol, originalPrims, type SymbolPrim } from '../symbols';
+import { LIB_ORIGINAL, STROKE, baseSymbol, fillOf, getLibOwn, getSymbol, originalPrims, type SymbolPrim } from '../symbols';
+import { canFill, drawPrims } from '../symbolFill';
+import ColorFields from './ColorFields';
 import { circlePath, piecesToPrims, primsToPieces, rotatePrims, samePrims, translatePrim } from '../symbolEdit';
 import { symbolBox } from '../editor/frames';
 import { saveSymbolDrawing } from '../libraryApi';
@@ -13,11 +15,16 @@ const snap = (v: number) => Math.round(v * 2) / 2;
  * Zeichnung eines Symbols bearbeiten: Striche antippen und entfernen, Linien/Kreise/Text hinzufügen.
  * Gilt überall, wo das Symbol verwendet wird (auch in bestehenden Plänen, PDF, Legende).
  */
-export default function SymbolEditor({ symbolId, color = '#1e63c8', onClose, onSaved }: {
-  symbolId: string; color?: string; onClose: () => void; onSaved?: () => void;
+export default function SymbolEditor({ symbolId, color: groupColor = '#1e63c8', fill: groupFill, onClose, onSaved }: {
+  symbolId: string; /** Farben der Gruppe */ color?: string; fill?: string; onClose: () => void; onSaved?: () => void;
 }) {
   const sym = getSymbol(symbolId);
   const orig = useMemo(() => originalPrims(symbolId), [symbolId]);
+  // eigene Farben ('' = wie Gruppe) und was im Standard eingestellt ist
+  const stdColors = useMemo(() => { const s = LIB_ORIGINAL.find((x) => x.id === symbolId); const b = s && baseSymbol(s); return { line: b?.line || '', fill: b?.fill || '' }; }, [symbolId]);
+  const [line, setLine] = useState(sym.line || '');
+  const [fill, setFill] = useState(sym.fill || '');
+  const color = line || groupColor;
   const [pieces, setPieces] = useState<SymbolPrim[]>(() => primsToPieces(sym.prims));
   /** sichtbarer Bereich: so groß, dass die ganze Zeichnung mit etwas Rand hineinpasst (bleibt beim Bearbeiten gleich) */
   const VB = useMemo(() => {
@@ -163,9 +170,10 @@ export default function SymbolEditor({ symbolId, color = '#1e63c8', onClose, onS
 
   const result = piecesToPrims(pieces);
   const isOrig = samePrims(result, orig);
+  const stdLook = isOrig && line === stdColors.line && fill === stdColors.fill;
   const save = async () => {
     setBusy(true); setErr('');
-    try { await saveSymbolDrawing(symbolId, isOrig ? null : result); onSaved?.(); onClose(); }
+    try { await saveSymbolDrawing(symbolId, isOrig ? null : result, { line: line === stdColors.line ? null : line, fill: fill === stdColors.fill ? null : fill }); onSaved?.(); onClose(); }
     catch (e: any) { setErr(e.message); setBusy(false); }
   };
 
@@ -175,13 +183,21 @@ export default function SymbolEditor({ symbolId, color = '#1e63c8', onClose, onS
     const c = strong ? '#b9c3d0' : mid ? '#dbe1e8' : '#eef1f5';
     grid.push(<line key={'gx' + v} x1={v} y1={-VB} x2={v} y2={VB} stroke={c} strokeWidth={0.12} />, <line key={'gy' + v} x1={-VB} y1={v} x2={VB} y2={v} stroke={c} strokeWidth={0.12} />);
   }
-  const preview = { ...sym, prims: result };
+  const preview = { ...sym, prims: result, line: line || undefined, fill: fill || undefined };
+  // Innenfläche beim Ziehen nicht ständig neu berechnen
+  const steady = drag ? drag.base : pieces;
+  const { area, noFill, solid } = useMemo(() => {
+    const dp = drawPrims({ id: '', name: '', category: '', prims: steady, fill: '#ffffff' });
+    return { area: dp.find((p) => 'd' in p && p.area) as { d: string } | undefined, noFill: !canFill(steady), solid: !dp.some((p) => 'd' in p && p.fill === 'line') };
+  }, [steady]);
+  /** Farbe einer gefüllten Form in der Zeichenfläche */
+  const fillShown = (f?: string) => (fill && f ? (f === 'color' && !solid ? color : fill) : fillOf(f, groupFill || color));
 
   return (
     // kein Schließen durch Klick daneben – beim Ziehen könnte man sonst versehentlich alles verlieren
     <div className="modal-back">
       <div className="modal wide sym-editor">
-        <h3>Zeichnung bearbeiten: {sym.name}</h3>
+        <h3>Zeichnung und Farben: {sym.name}</h3>
         <div className="sym-editor-body">
           <div>
             <div className="btn-row">
@@ -194,13 +210,14 @@ export default function SymbolEditor({ symbolId, color = '#1e63c8', onClose, onS
               onPointerDown={onBgDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={() => { if (!drag && !band) setHover(null); }}>
               <rect x={-VB} y={-VB} width={2 * VB} height={2 * VB} fill="#fff" />
               {grid}
+              {fill && area && !drag?.moved && <path d={area.d} fill={fill} pointerEvents="none" />}
               {pieces.map((p, i) => {
                 const on = sel.has(i);
                 const stroke = on ? '#e53935' : color;
                 if ('d' in p) {
                   return (
                     <g key={i} onPointerDown={(e) => onPieceDown(i, e)} className={mode === 'select' ? 'piece' : ''}>
-                      <path d={p.d} stroke={stroke} strokeWidth={on ? STROKE * 1.6 : STROKE} strokeLinecap="round" strokeLinejoin="round" fill={fillOf(p.fill, on ? '#e53935' : color) || 'none'} />
+                      <path d={p.d} stroke={stroke} strokeWidth={on ? STROKE * 1.6 : STROKE} strokeLinecap="round" strokeLinejoin="round" fill={(on && p.fill === 'color' ? '#e53935' : fillShown(p.fill)) || 'none'} />
                       {/* breite unsichtbare Trefferfläche, gut mit dem Finger/Stift */}
                       <path d={p.d} stroke="transparent" strokeWidth={4} fill={p.fill ? 'transparent' : 'none'} pointerEvents={mode === 'select' ? (p.fill ? 'all' : 'stroke') : 'none'} />
                     </g>
@@ -238,6 +255,9 @@ export default function SymbolEditor({ symbolId, color = '#1e63c8', onClose, onS
             </p>
           </div>
           <div className="sym-editor-side">
+            <h4>Farben</h4>
+            <ColorFields line={line} fill={fill} setLine={setLine} setFill={setFill} groupLine={groupColor} groupFill={groupFill} noFill={noFill} />
+            <h4>Zeichnung</h4>
             <div className="btn-row">
               <button className="danger" disabled={!sel.size} onClick={removeSel}>Entfernen{sel.size > 1 ? ` (${sel.size})` : ''}</button>
               <button disabled={!hist.length} onClick={undo} title="Strg+Z">↶ Rückgängig</button>
@@ -261,14 +281,12 @@ export default function SymbolEditor({ symbolId, color = '#1e63c8', onClose, onS
                 <button className="small" onClick={() => moveSel(0.5, 0)} title="nach rechts">→</button>
               </div>
             )}
-            <button disabled={isOrig} onClick={() => change(primsToPieces(orig))} title={personal ? 'Zeichnung wieder wie vom Administrator eingestellt' : 'Zeichnung wie ursprünglich geliefert'}>{personal ? '↺ Standard' : '↺ Wie geliefert'}</button>
+            <button disabled={stdLook} onClick={() => { if (!isOrig) change(primsToPieces(orig)); setLine(stdColors.line); setFill(stdColors.fill); }} title={personal ? 'Zeichnung und Farben wieder wie vom Administrator eingestellt' : 'Zeichnung und Farben wie ursprünglich geliefert'}>{personal ? '↺ Standard' : '↺ Wie geliefert'}</button>
             <h4>Vorschau</h4>
             <div className="sym-editor-prev">
-              <SymbolPreview sym={preview} color={color} size={64} />
-              <SymbolPreview sym={preview} color={color} size={34} />
-              <SymbolPreview sym={preview} color={color} size={22} />
+              {[64, 34, 22].map((s) => <SymbolPreview key={s} sym={preview} color={groupColor} fill={groupFill} size={s} />)}
             </div>
-            <p className="hint tiny">{personal ? 'Die Änderung gilt nur für dich, aber überall, wo das Symbol verwendet wird – auch in bestehenden Plänen und im PDF. „↺ Standard“ holt die Zeichnung des Administrators zurück.' : 'Die Änderung gilt für alle Benutzer und überall, wo das Symbol verwendet wird – auch in bestehenden Plänen, im PDF und in der Legende. „↺ Wie geliefert“ holt das Original jederzeit zurück.'}</p>
+            <p className="hint tiny">{personal ? 'Die Änderung gilt nur für dich, aber überall, wo das Symbol verwendet wird – auch in bestehenden Plänen und im PDF. „↺ Standard“ holt Zeichnung und Farben des Administrators zurück.' : 'Die Änderung gilt für alle Benutzer und überall, wo das Symbol verwendet wird – auch in bestehenden Plänen, im PDF und in der Legende. „↺ Wie geliefert“ holt das Original jederzeit zurück.'}</p>
             {err && <div className="error">{err}</div>}
           </div>
         </div>

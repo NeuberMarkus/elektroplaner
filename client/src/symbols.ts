@@ -8,7 +8,8 @@ import type { Article } from './types';
 
 export type SymbolPrim =
   /** fill: 'color' = Gruppenfarbe, 'white', oder feste Farbe als '#rrggbb' */
-  | { d: string; fill?: string }
+  /** area = nur Fläche ohne Strich (eigene Innenfarbe, siehe symbolFill.ts); fill 'line' = immer Linienfarbe */
+  | { d: string; fill?: string; area?: boolean }
   | { text: string; x: number; y: number; size: number }
   /** eigenes Bild (Stammdaten), PNG als data-URL; x/y = linke obere Ecke */
   | { img: string; x: number; y: number; w: number; h: number };
@@ -21,6 +22,10 @@ export interface SymbolDef {
   defaultCount?: number;
   /** Name der Gruppe, die automatisch vorgeschlagen wird */
   defaultGroup?: string;
+  /** eigene Linienfarbe (außen) als '#rrggbb', sonst Farbe der Gruppe */
+  line?: string;
+  /** eigene Füllfarbe (innen), sonst wie die Gruppe */
+  fill?: string;
 }
 
 /** 1 Symboleinheit in PDF-Punkten (40 Einheiten ≈ 16 pt ≈ 5,6 mm) */
@@ -49,8 +54,8 @@ const square = (label: string, size = 10): SymbolPrim[] => [{ d: rect(-13, -13, 
 const roundL = (label: string, size = 10): SymbolPrim[] => [{ d: circ(0, 0, 13), fill: 'white' }, t(label, size)];
 
 /** Farbe einer Füllung auflösen */
-export const fillOf = (fill: string | undefined, color: string) =>
-  fill === 'color' ? color : fill === 'white' ? '#ffffff' : fill && /^#[0-9a-f]{6}$/i.test(fill) ? fill : undefined;
+export const fillOf = (fill: string | undefined, color: string, line = color) =>
+  fill === 'color' ? color : fill === 'line' ? line : fill === 'white' ? '#ffffff' : fill && /^#[0-9a-f]{6}$/i.test(fill) ? fill : undefined;
 
 // ---------------- Ausdehnung und Mittelpunkt einer Zeichnung
 export interface Box { x1: number; y1: number; x2: number; y2: number }
@@ -261,7 +266,7 @@ export const LIBRARY_SYMBOLS: SymbolDef[] = [...LIB_ORIG];
  * hidden = ausgeblendet („weggestrichen“), name/category (Ordner)/group (Gruppe)/count (Stück je Symbol).
  */
 /** Der Administrator ändert für alle (Standard); Änderungen anderer Benutzer gelten nur für sie und liegen darüber. */
-export interface LibOverride { hidden?: boolean; /** gelöscht (nur Administrator) – erscheint auch in der Verwaltung nicht mehr */ deleted?: boolean; name?: string; category?: string; group?: string; count?: number; /** geänderte Zeichnung (Symbol-Editor) */ prims?: SymbolPrim[] }
+export interface LibOverride { hidden?: boolean; /** gelöscht (nur Administrator) – erscheint auch in der Verwaltung nicht mehr */ deleted?: boolean; name?: string; category?: string; group?: string; count?: number; /** geänderte Zeichnung (Symbol-Editor) */ prims?: SymbolPrim[]; /** eigene Farben außen/innen: '#rrggbb', 'group' = ausdrücklich wie die Gruppe (hebt den Standard auf) */ line?: string; fill?: string }
 export type LibOverrides = Record<string, LibOverride>;
 /** wirksam = Standard + eigene Änderungen */
 let libOverrides: LibOverrides = {};
@@ -286,8 +291,9 @@ export const isOwnChanged = (symbolId: string) => !!libOwn?.[symbolId];
 /** Symbol im Standard (für Benutzer: wie vom Administrator eingestellt; für den Administrator: wie geliefert) */
 export function baseSymbol(s: SymbolDef): SymbolDef {
   const o = libOwn ? libStd[s.id] : undefined;
-  return o ? { ...s, name: o.name?.trim() || s.name, category: o.category?.trim() || s.category, defaultGroup: o.group || s.defaultGroup, defaultCount: o.count || s.defaultCount } : s;
+  return o ? { ...s, name: o.name?.trim() || s.name, category: o.category?.trim() || s.category, defaultGroup: o.group || s.defaultGroup, defaultCount: o.count || s.defaultCount, line: ownColor(o.line), fill: ownColor(o.fill) } : s;
 }
+const ownColor = (c?: string) => (c && c !== 'group' ? c : undefined);
 const lc = (s?: string) => (s || '').trim().toLowerCase();
 /** Ordner aus den Stammdaten → so heißt er bei diesem Benutzer (er kann ihn für sich umbenannt haben) */
 export function folderShown(name: string): string {
@@ -343,6 +349,7 @@ function rebuild(list: Article[]) {
     return {
       ...s, name: o.name?.trim() || s.name, category: o.category?.trim() || s.category, defaultGroup: o.group || s.defaultGroup,
       defaultCount: o.count && o.count > 0 ? o.count : s.defaultCount, prims,
+      line: ownColor(o.line), fill: ownColor(o.fill),
     };
   });
   for (const s of eff) SYMBOL_MAP[s.id] = s;
@@ -376,6 +383,7 @@ function rebuild(list: Article[]) {
     const def: SymbolDef = {
       id: articleSymbolId(a.id), name: a.name, category: folder || STAMM_PREFIX + (a.category || 'Allgemein'), prims,
       defaultCount: a.countDefault > 1 ? a.countDefault : base?.defaultCount, defaultGroup: a.groupName || base?.defaultGroup,
+      line: a.lineColor || base?.line, fill: a.fillColor || base?.fill,
     };
     SYMBOL_MAP[def.id] = def;
     ARTICLE_INFO[def.id] = { articleId: a.id, manufacturer: a.manufacturer, articleNo: a.articleNo, price: a.price, unit: a.unit, note: a.note };

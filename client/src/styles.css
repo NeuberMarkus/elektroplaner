@@ -408,6 +408,17 @@ label.check.small { font-size: 13px; margin: 0; }
 .sym-editor-side .btn-row { flex-wrap: wrap; }
 .sym-editor-canvas { width: 100%; max-width: 440px; max-height: 60vh; aspect-ratio: 1; display: block; border: 1px solid var(--line); border-radius: 8px; touch-action: none; cursor: crosshair; margin-top: 6px; }
 .sym-editor-canvas .piece { cursor: pointer; }
+.sym-editor-side h4 { margin: 0; }
+/* Speichern bleibt sichtbar, auch wenn das Fenster höher ist als der Bildschirm */
+.sym-editor .modal-buttons { position: sticky; bottom: -20px; background: #fff; padding: 10px 0; }
+.color-fields { display: flex; flex-direction: column; gap: 8px; }
+.sym-pick .color-fields { margin-bottom: 12px; }
+.color-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.color-label { font-size: 13px; font-weight: 600; flex: 1 0 90px; }
+.color-dots { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; width: 100%; }
+.color-dot { width: 28px; height: 28px; min-height: 0; padding: 0; border-radius: 50%; border: 1px solid #0004; }
+.color-dot.on { outline: 3px solid var(--primary); outline-offset: 1px; }
+.color-dots input[type=color] { width: 40px; height: 30px; min-height: 0; padding: 2px; }
 .sym-editor-side { display: flex; flex-direction: column; gap: 8px; }
 .sym-editor-prev { display: flex; align-items: flex-end; gap: 12px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 @media (max-width: 760px) { .sym-editor-body { grid-template-columns: 1fr; } }

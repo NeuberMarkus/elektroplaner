@@ -1024,7 +1024,7 @@ app.delete('/api/groups/:id', auth('users'), wrap((req, res) => {
 const articleOut = (a) => ({
   id: a.id, name: a.name, category: a.category, symbolId: a.symbol_id, image: a.image, groupName: a.group_name,
   manufacturer: a.manufacturer, articleNo: a.article_no, price: a.price, unit: a.unit, countDefault: a.count_default,
-  note: a.note, rotation: a.rotation || 0, deleted: !!a.deleted_at,
+  note: a.note, rotation: a.rotation || 0, lineColor: a.line_color, fillColor: a.fill_color, deleted: !!a.deleted_at,
 });
 /** Eingaben prüfen; image nur als kleines PNG-Bild (data-URL) */
 function articleIn(b, old = {}) {
@@ -1034,6 +1034,7 @@ function articleIn(b, old = {}) {
   let price = 'price' in b ? b.price : old.price ?? null;
   if (price === '' || price === undefined) price = null;
   if (price !== null) { price = Number(String(price).replace(',', '.')); if (!Number.isFinite(price) || price < 0) throw new HttpError(400, 'Preis ungültig.'); }
+  const color = (k) => { const c = pick(k, 7); return /^#[0-9a-fA-F]{6}$/.test(c) ? c : ''; };
   const cnt = 'countDefault' in b ? Math.round(Number(b.countDefault) || 1) : old.countDefault ?? 1;
   const out = {
     name: pick('name', 200), category: pick('category', 100), symbolId: pick('symbolId', 100), image,
@@ -1041,14 +1042,15 @@ function articleIn(b, old = {}) {
     price, unit: pick('unit', 20) || 'Stk', countDefault: Math.max(1, Math.min(99, cnt)), note: pick('note', 1000),
     // Drehung des Symbols: nur ganze Vierteldrehungen
     rotation: ((Math.round((Number('rotation' in b ? b.rotation : old.rotation) || 0) / 90) * 90) % 360 + 360) % 360,
+    lineColor: color('lineColor'), fillColor: color('fillColor'),
   };
   if (!out.name) throw new HttpError(400, 'Name fehlt.');
   return out;
 }
 const saveArticle = (id, a) => {
-  const vals = [a.name, a.category, a.symbolId, a.image, a.groupName, a.manufacturer, a.articleNo, a.price, a.unit, a.countDefault, a.note, a.rotation || 0, now()];
-  if (id) { db.prepare(`UPDATE articles SET name=?, category=?, symbol_id=?, image=?, group_name=?, manufacturer=?, article_no=?, price=?, unit=?, count_default=?, note=?, rotation=?, updated_at=?, deleted_at=NULL WHERE id=?`).run(...vals, id); return id; }
-  return Number(db.prepare(`INSERT INTO articles (name, category, symbol_id, image, group_name, manufacturer, article_no, price, unit, count_default, note, rotation, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(...vals).lastInsertRowid);
+  const vals = [a.name, a.category, a.symbolId, a.image, a.groupName, a.manufacturer, a.articleNo, a.price, a.unit, a.countDefault, a.note, a.rotation || 0, a.lineColor, a.fillColor, now()];
+  if (id) { db.prepare(`UPDATE articles SET name=?, category=?, symbol_id=?, image=?, group_name=?, manufacturer=?, article_no=?, price=?, unit=?, count_default=?, note=?, rotation=?, line_color=?, fill_color=?, updated_at=?, deleted_at=NULL WHERE id=?`).run(...vals, id); return id; }
+  return Number(db.prepare(`INSERT INTO articles (name, category, symbol_id, image, group_name, manufacturer, article_no, price, unit, count_default, note, rotation, line_color, fill_color, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(...vals).lastInsertRowid);
 };
 const getArticle = (id) => { const a = db.prepare('SELECT * FROM articles WHERE id = ?').get(id); if (!a) throw new HttpError(404, 'Betriebsmittel nicht gefunden'); return articleOut(a); };
 
@@ -1146,6 +1148,8 @@ function libraryIn(v, own = false) {
     for (const k of ['name', 'category', 'group']) { const s = str(o[k], 200); if (s) e[k] = s; }
     const c = Math.round(Number(o.count) || 0);
     if (c >= 1 && c <= 99) e.count = c;
+    // eigene Farben außen/innen; 'group' = ausdrücklich wie die Gruppe (nur nötig, um den Standard aufzuheben)
+    for (const k of ['line', 'fill']) if (typeof o[k] === 'string' && (/^#[0-9a-fA-F]{6}$/.test(o[k]) || (own && o[k] === 'group'))) e[k] = o[k];
     // geänderte Zeichnung (Symbol-Editor): nur Pfade und kurze Texte
     if (Array.isArray(o.prims) && o.prims.length && o.prims.length <= 400) {
       const prims = [];

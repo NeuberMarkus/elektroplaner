@@ -202,6 +202,10 @@ if (!db.prepare('PRAGMA table_info(project_tasks)').all().some((c) => c.name ===
 if (!db.prepare('PRAGMA table_info(articles)').all().some((c) => c.name === 'rotation')) {
   db.exec('ALTER TABLE articles ADD COLUMN rotation INTEGER NOT NULL DEFAULT 0');
 }
+// eigene Farben eines Betriebsmittels: außen (Linien) und innen (Fläche), '' = wie Symbol/Gruppe
+for (const c of ['line_color', 'fill_color']) {
+  if (!db.prepare('PRAGMA table_info(articles)').all().some((x) => x.name === c)) db.exec(`ALTER TABLE articles ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
+}
 // Ordner der festen Ordnerstruktur merken sich ihre Kennung (bleibt beim Umbenennen erhalten)
 if (!db.prepare('PRAGMA table_info(project_folders)').all().some((c) => c.name === 'std_key')) {
   db.exec('ALTER TABLE project_folders ADD COLUMN std_key TEXT');

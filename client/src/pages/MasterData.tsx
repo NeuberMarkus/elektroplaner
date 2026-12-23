@@ -5,12 +5,14 @@ import { CATEGORIES, LIBRARY_SYMBOLS, LIB_ORIGINAL, baseSymbol, folderShown, fol
 import { editableLibrary, saveLibrary, saveSymbolDrawing } from '../libraryApi';
 import SymbolEditor from '../components/SymbolEditor';
 import SymbolPreview from '../components/SymbolPreview';
+import ColorFields from '../components/ColorFields';
+import { canFill } from '../symbolFill';
 import { articlesToCsv, csvToArticles, decodeCsv, type ParsedArticles } from '../csv';
 import { downloadBlob, findGroup, groupKey } from '../util';
 import { rotatePrims, samePrims } from '../symbolEdit';
 
 const EMPTY: Omit<Article, 'id' | 'deleted'> = {
-  name: '', category: '', symbolId: '', image: '', groupName: '', manufacturer: '', articleNo: '', price: null, unit: 'Stk', countDefault: 1, note: '', rotation: 0,
+  name: '', category: '', symbolId: '', image: '', groupName: '', manufacturer: '', articleNo: '', price: null, unit: 'Stk', countDefault: 1, note: '', rotation: 0, lineColor: '', fillColor: '',
 };
 const fmtEuro = (p: number | null) => (p == null ? '' : p.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' }));
 
@@ -139,7 +141,7 @@ export default function MasterData({ articles: stored, templates, groups, reload
                 <span className="drag-handle" draggable title="Ziehen: auf einen Ordner der Symbol-Bibliothek (unten) fallen lassen"
                   onDragStart={(e) => { e.dataTransfer.setData('text/x-article', String(a.id)); e.dataTransfer.effectAllowed = 'move'; setDragArt(a.id); }}
                   onDragEnd={() => setDragArt(null)}>⠿</span>
-                <SymbolPreview sym={getSymbol(`art_${a.id}`)} color={findGroup(groups, a.groupName)?.color || '#222'} size={28} />
+                <SymbolPreview sym={getSymbol(`art_${a.id}`)} color={findGroup(groups, a.groupName)?.color || '#222'} fill={findGroup(groups, a.groupName)?.fill} size={28} />
               </td>
               <td>{a.name}{a.countDefault > 1 && <small className="muted"> ({a.countDefault}-fach)</small>}</td>
               <td>
@@ -208,7 +210,7 @@ export default function MasterData({ articles: stored, templates, groups, reload
 
       {drawId && (
         <SymbolEditor symbolId={drawId} onClose={() => setDrawId(null)} onSaved={reload}
-          color={findGroup(groups, getSymbol(drawId).defaultGroup)?.color || '#1e63c8'} />
+          color={findGroup(groups, getSymbol(drawId).defaultGroup)?.color || '#1e63c8'} fill={findGroup(groups, getSymbol(drawId).defaultGroup)?.fill} />
       )}
 
       {imp && (
@@ -330,6 +332,7 @@ function LibraryManager({ groups, reload, onCopy, onDraw, isAdmin, articles, dra
     catch (e: any) { setMsg('⚠ ' + e.message); }
   };
   const colorOf = (g: string) => findGroup(groups, g)?.color || '#222';
+  const fillOfG = (g: string) => findGroup(groups, g)?.fill;
   const toggle = (c: string) => { const n = new Set(open); n.has(c) ? n.delete(c) : n.add(c); setOpen(n); };
 
   return (
@@ -338,7 +341,8 @@ function LibraryManager({ groups, reload, onCopy, onDraw, isAdmin, articles, dra
       <p className="hint">
         Hier legst du fest, welche Symbole links im Plan zur Auswahl stehen. <b>Haken weg</b> = ausblenden („wegstreichen“) – bereits gesetzte
         Symbole bleiben in den Plänen und werden weiter gezählt. Name, <b>Ordner</b> (Kategorie in der Liste links), <b>Gruppe</b> (Farbe/Gewerk)
-        und Stück je Symbol lassen sich ändern. <b>Neue Betriebsmittel</b> legst du oben unter „+ Neues Betriebsmittel“ an –
+        und Stück je Symbol lassen sich ändern. Mit <b>🎨 ✎</b> bekommt ein einzelnes Symbol <b>eigene Farben</b> (z. B. innen gelb, außen rot)
+        oder eine geänderte Zeichnung. <b>Neue Betriebsmittel</b> legst du oben unter „+ Neues Betriebsmittel“ an –
         oder hier mit „Kopie“ ein vorhandenes Symbol als Vorlage nehmen.
       </p>
       {personal
@@ -383,7 +387,7 @@ function LibraryManager({ groups, reload, onCopy, onDraw, isAdmin, articles, dra
                 <tbody>
                   {list.map(({ sym, e }) => (
                     <tr key={sym.id} className="lib-hidden">
-                      <td><SymbolPreview sym={getSymbol(sym.id)} color={colorOf(e.group)} size={26} count={e.count} /></td>
+                      <td><SymbolPreview sym={getSymbol(sym.id)} color={colorOf(e.group)} fill={fillOfG(e.group)} size={26} count={e.count} /></td>
                       <td>{e.name}</td>
                       <td className="muted">{e.group}</td>
                       <td className="nowrap"><button className="small" onClick={() => restore([sym.id])}>Wiederherstellen</button></td>
@@ -428,7 +432,7 @@ function LibraryManager({ groups, reload, onCopy, onDraw, isAdmin, articles, dra
                       return (
                         <tr key={sym.id} className={`${e.hidden ? 'lib-hidden' : ''} ${mine ? 'lib-changed' : ''}`}>
                           <td><input type="checkbox" checked={!e.hidden} onChange={(ev) => patch([sym.id], { hidden: !ev.target.checked })} title="im Plan zur Auswahl anbieten" /></td>
-                          <td><SymbolPreview sym={getSymbol(sym.id)} color={colorOf(e.group)} size={26} count={e.count} /></td>
+                          <td><SymbolPreview sym={getSymbol(sym.id)} color={colorOf(e.group)} fill={fillOfG(e.group)} size={26} count={e.count} /></td>
                           <td><input key={'n' + e.name} defaultValue={e.name} placeholder={baseSymbol(sym).name} onBlur={(ev) => { if (ev.target.value.trim() !== e.name) patch([sym.id], { name: ev.target.value.trim() }); }} /></td>
                           <td><input key={'c' + e.category} list="lib-cats" defaultValue={e.category} onBlur={(ev) => { if (ev.target.value.trim() && ev.target.value.trim() !== e.category) patch([sym.id], { category: ev.target.value.trim() }); }} title="Ordner (Kategorie in der Symbolliste)" /></td>
                           <td>
@@ -440,7 +444,7 @@ function LibraryManager({ groups, reload, onCopy, onDraw, isAdmin, articles, dra
                           <td><input type="number" min={1} max={99} className="lib-count" value={e.count} onChange={(ev) => patch([sym.id], { count: Math.max(1, Math.min(99, Number(ev.target.value) || 1)) })} title="Stück je Symbol (z. B. 2 bei 2-fach)" /></td>
                           <td className="nowrap">
                             <button className="small" onClick={() => turnLib(sym.id)} title={`Symbol um 90° im Uhrzeigersinn drehen (gilt auch in allen Plänen${personal ? ', nur für dich' : ''})`}>⟳</button>
-                            <button className={`small ${mine && layer[sym.id]?.prims ? 'on' : ''}`} onClick={() => onDraw(sym.id)} title="Zeichnung bearbeiten – z. B. einen Strich wegnehmen oder drehen">✎</button>
+                            <button className={`small ${mine && (layer[sym.id]?.prims || layer[sym.id]?.line || layer[sym.id]?.fill) ? 'on' : ''}`} onClick={() => onDraw(sym.id)} title="Farben (außen/innen) und Zeichnung ändern – z. B. innen gelb, außen rot, oder einen Strich wegnehmen">🎨 ✎</button>
                             <button className="small" onClick={() => onCopy(sym, { ...o, name: e.name, group: e.group, count: e.count })} title="Als eigenes Betriebsmittel (Stammdaten) mit Hersteller/Art.-Nr./Preis anlegen">Kopie</button>
                             {mine && <button className="small" onClick={() => { const next = { ...layer }; delete next[sym.id]; save(next); }} title="Meine Änderung verwerfen – wieder wie im Standard">↺</button>}
                             {mine && <span className="tag-changed">von dir geändert</span>}
@@ -453,7 +457,7 @@ function LibraryManager({ groups, reload, onCopy, onDraw, isAdmin, articles, dra
                     {own.map((a) => (
                       <tr key={'a' + a.id} className="lib-own">
                         <td></td>
-                        <td><SymbolPreview sym={getSymbol(`art_${a.id}`)} color={colorOf(a.groupName)} size={26} /></td>
+                        <td><SymbolPreview sym={getSymbol(`art_${a.id}`)} color={colorOf(a.groupName)} fill={fillOfG(a.groupName)} size={26} /></td>
                         <td colSpan={2}>{a.name} <small className="tag-own">eigenes Betriebsmittel</small></td>
                         <td className="muted">{findGroup(groups, a.groupName)?.name || a.groupName}</td>
                         <td className="muted">{a.countDefault > 1 ? `${a.countDefault}×` : ''}</td>
@@ -492,7 +496,7 @@ function ArticleForm({ a, setA, groups, cats }: {
   const grp = findGroup(groups, a.groupName);
   const rot = a.rotation || 0;
   const base = getSymbol(a.symbolId);
-  const preview = a.image ? { id: '', name: '', category: '', prims: [{ img: a.image, x: -18, y: -18, w: 36, h: 36 }] } : { ...base, prims: rotatePrims(base.prims, rot) };
+  const preview = a.image ? { id: '', name: '', category: '', prims: [{ img: a.image, x: -18, y: -18, w: 36, h: 36 }] } : { ...base, prims: rotatePrims(base.prims, rot), line: a.lineColor || base.line, fill: a.fillColor || base.fill };
   const [turning, setTurning] = useState(false);
   /** um 90° drehen: eigenes Bild wird selbst gedreht, Bibliothekssymbol bekommt die Drehung mit */
   const turn = async (step: 90 | -90) => {
@@ -532,7 +536,7 @@ function ArticleForm({ a, setA, groups, cats }: {
       <h4>Symbol</h4>
       <div className="sym-choose">
         <div className="sym-current">
-          <SymbolPreview sym={preview as any} color={color} size={56} />
+          <SymbolPreview sym={preview as any} color={color} fill={grp?.fill} size={56} />
           <div className="sym-turn">
             <button type="button" className="small" disabled={turning} onClick={() => turn(-90)} title="Symbol 90° gegen den Uhrzeigersinn drehen">⟲</button>
             <span>Drehen{!a.image && rot ? ` (${rot}°)` : ''}</span>
@@ -548,6 +552,8 @@ function ArticleForm({ a, setA, groups, cats }: {
           {a.image && <button className="small" onClick={() => set('image', '')}>Bild entfernen</button>}
         </div>
         <div className="sym-pick">
+          {!a.image && <ColorFields line={a.lineColor} fill={a.fillColor} setLine={(c) => set('lineColor', c)} setFill={(c) => set('fillColor', c)}
+            groupLine={base.line || color} groupFill={base.fill || grp?.fill} noFill={!canFill(base.prims)} none={base.line || base.fill ? 'wie Symbol' : 'wie Gruppe'} />}
           <input placeholder="Symbol aus der Bibliothek suchen …" value={symQ} onChange={(e) => setSymQ(e.target.value)} />
           <div className="sym-pick-list">
             {libCats.map((c) => {

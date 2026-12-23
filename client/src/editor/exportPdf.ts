@@ -45,6 +45,7 @@ import { dimGeometry } from './shapes';
 import { partGeometry, partLabelPos } from './parts';
 import { getSymbol, SymbolDef, SYMBOL_BASE, HALO_R, STROKE, LABEL_SIZE, BADGE_SIZE } from '../symbols';
 import { textsUpsideDown, uprightTexts } from '../symbolEdit';
+import { drawPrims } from '../symbolFill';
 import { deviceLabel, hexToRgb01, isActive } from '../util';
 import { countItems } from './count';
 
@@ -94,10 +95,15 @@ function textAt(page: PDFPage, M: Mat, x: number, y: number, str: string, size: 
   });
 }
 
+/** eigene Linienfarbe des Symbols, sonst die der Gruppe */
+const lineOf = (sym: SymbolDef, color: RGB) => (sym.line ? rgb(...hexToRgb01(sym.line)) : color);
 function drawSymbol(page: PDFPage, sym: SymbolDef, color: RGB, m: Mat, fonts: Fonts, halo: boolean, fillColor?: RGB | null, flip = false) {
+  color = lineOf(sym, color);
+  if (sym.fill) fillColor = rgb(...hexToRgb01(sym.fill));
+  const prims = drawPrims(sym);
   if (halo) withMatrix(page, m, () => page.drawCircle({ x: 0, y: 0, size: HALO_R, color: fillColor || color, opacity: fillColor ? 0.3 : 0.18, borderWidth: 0 }));
   // flip = Symbol steht auf dem Kopf: Texte trotzdem lesbar (wie im Editor)
-  for (const p of flip ? uprightTexts(sym.prims) : sym.prims) {
+  for (const p of flip ? uprightTexts(prims) : prims) {
     if ('img' in p) {
       const im = fonts.images.get(p.img);
       if (!im) continue;
@@ -106,8 +112,8 @@ function drawSymbol(page: PDFPage, sym: SymbolDef, color: RGB, m: Mat, fonts: Fo
       withMatrix(page, chain(m, T(p.x + (p.w - iw) / 2, p.y + (p.h + ih) / 2), FLIP), () => page.drawImage(im, { x: 0, y: 0, width: iw, height: ih }));
     } else if ('d' in p) {
       withMatrix(page, mul(m, FLIP), () => page.drawSvgPath(p.d, {
-        x: 0, y: 0, borderColor: color, borderWidth: STROKE, borderLineCap: LineCapStyle.Round,
-        color: p.fill === 'color' ? (fillColor || color) : p.fill === 'white' ? rgb(1, 1, 1)
+        x: 0, y: 0, ...(p.area ? {} : { borderColor: color, borderWidth: STROKE, borderLineCap: LineCapStyle.Round }),
+        color: p.fill === 'color' ? (fillColor || color) : p.fill === 'line' ? color : p.fill === 'white' ? rgb(1, 1, 1)
           : p.fill && /^#[0-9a-f]{6}$/i.test(p.fill) ? rgb(...hexToRgb01(p.fill)) : undefined,
       }));
     } else {
@@ -362,7 +368,7 @@ export async function exportPlanPdf(args: {
     const shrink = frameShrink(data.items, symbolScale);
     for (const it of devices) {
       const sym = getSymbol(it.symbolId);
-      const color = colorOf(groupKnown(it.groupId));
+      const color = lineOf(sym, colorOf(groupKnown(it.groupId)));
       const s = SYMBOL_BASE * (it.scale || 1) * symbolScale;
       drawSymbol(page, sym, color, chain(M, T(it.x, it.y), R(it.rotation || 0), S(s * (shrink.get(it.id) ?? 1))), fonts, options.halo, fillOfGroup(groupKnown(it.groupId)), textsUpsideDown(it.rotation));
       if (it.count > 1) {

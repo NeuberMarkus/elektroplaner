@@ -132,13 +132,24 @@ Das gilt für die **Symbol-Bibliothek**, die **Gruppen/Farben** und die **Ordner
 - **Drehen:** In der Liste mit **⟳** (90° je Klick) – bei den eigenen Stammdaten und bei der Symbol-Bibliothek.
   Oder im Fenster „Betriebsmittel bearbeiten“ unter dem Symbol mit **⟲ / ⟳**, bzw. im Zeichen-Fenster (✎) mit „⟲ 90° / ⟳ 90°“.
   Das gilt für neu gesetzte und für schon gesetzte Symbole in allen Plänen. Eigene Bilder werden dabei selbst mitgedreht.
-- **Zurück zum Original (Administrator):** Zeichnung über **✎ → „↺ Wie geliefert“**, Name durch Leeren des Feldes, die ganze Bibliothek mit „Alles zurücksetzen“.
+- **Zurück zum Original (Administrator):** Zeichnung und Farben über **🎨 ✎ → „↺ Wie geliefert“**, Name durch Leeren des Feldes, die ganze Bibliothek mit „Alles zurücksetzen“.
   Benutzer verwerfen ihre eigenen Änderungen mit **↺** in der Zeile oder „↺ Meine Änderungen verwerfen“.
 - **Steckdosen, Daten- und Antennendosen** der CAD-Legende stehen mit dem Anschluss nach oben (Wandseite), wie die Neuber-Symbole.
   In älteren Plänen bleiben bereits gesetzte Dosen so, wie sie eingezeichnet wurden.
 
+### Eigene Farben für ein Symbol (z. B. innen gelb, außen rot)
+Normalerweise hat ein Symbol die Farben seiner Gruppe. Einzelne Symbole können eigene bekommen:
+**Verwaltung → Stammdaten → Symbol-Bibliothek** → beim Symbol **„🎨 ✎“** → rechts oben **Farben**:
+- **Außen (Linien)** und **Innen (Fläche)** getrennt wählen – Farbpunkt antippen oder über das Farbfeld daneben jede andere Farbe.
+- Was „innen“ ist, erkennt die App selbst; offene Formen wie die Schale einer Steckdose werden gerade geschlossen gefüllt.
+  Wenige Symbole bestehen nur aus Strichen (z. B. Leuchtenauslass) – dort lässt sich nur „Außen“ einstellen.
+- **„wie Gruppe“** nimmt die eigene Farbe wieder weg.
+- Die Farben gelten in allen Plänen (auch für schon gesetzte Symbole), im PDF, in Legende und Stückliste.
+  Vom Administrator geändert: für alle. Vom Büro geändert: nur für diesen Benutzer (orange markiert).
+- **Eigene Betriebsmittel** (Stammdaten): „Bearbeiten“ → unter „Symbol“ gibt es dieselbe Farbauswahl. Das gilt immer für alle.
+
 ### Symbol-Zeichnung bearbeiten (z. B. einen Strich wegnehmen)
-Nur in der Verwaltung: **Stammdaten → Symbol-Bibliothek** → beim Symbol **„✎“** (im Plan selbst geht das bewusst nicht).
+Nur in der Verwaltung: **Stammdaten → Symbol-Bibliothek** → beim Symbol **„🎨 ✎“** (im Plan selbst geht das bewusst nicht).
 - **↖ Auswählen:** Strich, Bogen, Kreis oder Text antippen (rot = ausgewählt, Umschalt = mehrere, oder **Rahmen aufziehen**; „Alles auswählen“ bzw. Strg+A) → **„Entfernen“** oder Entf-Taste.
 - **Verschieben:** Ausgewähltes mit Finger/Maus **ziehen** – oder mit den **Pfeiltasten** bzw. den Knöpfen ← ↑ ↓ → schieben (½ Einheit, mit Umschalt 2½).
 - **Mitte:** Das **orange Kreuz** ist der Einfügepunkt – dort sitzt das Symbol im Plan, danach richten sich Einrasten, Drehen und Rahmen.
@@ -149,7 +160,7 @@ Nur in der Verwaltung: **Stammdaten → Symbol-Bibliothek** → beim Symbol **�
   Achtung: Bereits gesetzte Symbole erscheinen danach im Plan entsprechend versetzt.
 - **╱ Linie:** Anfang antippen, dann Punkt für Punkt (Esc oder „Fertig“ beendet). **◯ Kreis:** Mittelpunkt, dann ein Punkt auf dem Kreis. **T Text:** Stelle antippen.
   Alles rastet auf ½ Einheit im Raster ein.
-- **↶ Rückgängig**, **↺ Wie geliefert** (Original zurück). Rechts die Vorschau in Originalgröße.
+- **↶ Rückgängig**, **↺ Wie geliefert** (Zeichnung und Farben im Original zurück). Rechts die Vorschau in Originalgröße.
 - Die Änderung gilt **überall**: in allen Plänen (auch bereits gesetzte Symbole), im PDF, in Legende und Stückliste –
   auch bei eigenen Betriebsmitteln (Stammdaten), die dieses Symbol verwenden.
 

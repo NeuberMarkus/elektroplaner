@@ -17,6 +17,7 @@ import type { StyleAnalysis } from './pdfStyles';
 import type { PdfDoc, PdfLayer, PdfText } from './pdf';
 import SymbolPreview from '../components/SymbolPreview';
 import { textsUpsideDown, uprightTexts } from '../symbolEdit';
+import { drawPrims } from '../symbolFill';
 import CountPanel from './CountPanel';
 import { countItems } from './count';
 import ExportDialog from './ExportDialog';
@@ -3061,6 +3062,10 @@ const DeviceNode = React.memo(function DeviceNode({ it, color, fillColor, symbol
   onDragStart?: (e: any) => void; onDragMove?: (e: any) => void; onDragEnd?: (e: any) => void;
 }) {
   const sym = getSymbol(it.symbolId);
+  // eigene Farben des Symbols gehen vor der Gruppenfarbe
+  color = sym.line || color;
+  fillColor = sym.fill || fillColor;
+  const prims = drawPrims(sym);
   const s = SYMBOL_BASE * (it.scale || 1) * symbolScale;
   const label = showLabels && it.showLabel ? deviceLabel(it) : '';
   const deleted = it.meta?.review === 'deleted';
@@ -3072,12 +3077,12 @@ const DeviceNode = React.memo(function DeviceNode({ it, color, fillColor, symbol
         {/* Markierung; ausgeschaltet bleibt der Kreis unsichtbar als Trefferfläche erhalten */}
         <Circle radius={HALO_R} fill={halo ? fillColor || color : 'rgba(0,0,0,0)'} opacity={fillColor ? 0.3 : 0.18} perfectDrawEnabled={false}
           hitFunc={(ctx, shape) => { ctx.beginPath(); ctx.arc(0, 0, Math.max(HALO_R, minHitR / (s * inner)), 0, Math.PI * 2, false); ctx.closePath(); ctx.fillStrokeShape(shape); }} />
-        {(flip ? uprightTexts(sym.prims) : sym.prims).map((p, i) =>
+        {(flip ? uprightTexts(prims) : prims).map((p, i) =>
           'img' in p ? (
             <ImgPrim key={i} src={p.img} x={p.x} y={p.y} w={p.w} h={p.h} />
           ) : 'd' in p ? (
-            <Path key={i} data={p.d} stroke={color} strokeWidth={STROKE} lineCap="round" lineJoin="round" perfectDrawEnabled={false}
-              fill={fillOf(p.fill, fillColor || color)} listening={false} />
+            <Path key={i} data={p.d} stroke={p.area ? undefined : color} strokeWidth={STROKE} lineCap="round" lineJoin="round" perfectDrawEnabled={false}
+              fill={fillOf(p.fill, fillColor || color, color)} listening={false} />
           ) : (
             <Text key={i} text={p.text} x={p.x} y={p.y} offsetX={30} offsetY={p.size / 2} rotation={flip ? 180 : 0} width={60} height={p.size} align="center" verticalAlign="middle"
               fontSize={p.size} fontStyle="bold" fontFamily="Arial, Helvetica, sans-serif" fill={color} listening={false} />
