@@ -442,6 +442,23 @@ label.check.small { font-size: 13px; margin: 0; }
 .seg button:first-child { border-radius: 8px 0 0 8px; }
 .seg button:last-child { border-radius: 0 8px 8px 0; }
 .table.count td:first-child { width: 28px; }
+.table.count th.num { text-align: right; }
+.table.count tr.art td { background: #eef3fa; font-weight: 700; width: auto; }
+.count-scroll { overflow-x: auto; }
+/* Zählung über mehrere Pläne: Plannamen hochkant, damit auch viele Geschosse nebeneinander passen */
+.table.count.per-plan th { vertical-align: bottom; }
+.table.count.per-plan { font-size: 13px; }
+.table.count.per-plan th, .table.count.per-plan td { padding-left: 3px; padding-right: 3px; }
+.table.count.per-plan tr:not(.art):not(.sum) td:nth-child(2) { min-width: 92px; overflow-wrap: anywhere; hyphens: auto; }
+/* Summe bleibt beim seitlichen Wischen rechts stehen */
+.table.count.per-plan th:last-child, .table.count.per-plan td:last-child:not([colspan]) { position: sticky; right: 0; background: var(--panel); box-shadow: -1px 0 0 var(--line); }
+.table.count.per-plan tr.art td:last-child { background: #eef3fa; }
+.table.count .plan-col { text-align: right; }
+.table.count .plan-col span { display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg); max-height: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+details.count-plans { border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; margin-bottom: 8px; }
+details.count-plans summary { cursor: pointer; padding: 4px 0; }
+details.count-plans label.check { min-height: 32px; }
+details.count-plans label.check span { min-width: 0; overflow-wrap: anywhere; }
 .mark-added { color: var(--added); font-weight: 600; }
 .mark-deleted { color: var(--danger); font-weight: 600; text-decoration: line-through; }
 .review-list { list-style: none; padding: 0; margin: 8px 0; }

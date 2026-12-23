@@ -1,36 +1,27 @@
 import type { Project, TradeGroup } from '../types';
-import { countByRoom, countItems, sortRows, totalsByGroup, type CountRow } from './count';
+import { countByArt, countByRoom, countPlans, sortRows, totalsByGroup } from './count';
 import { downloadBlob, normalizePlanData, safeFileName } from '../util';
 
 /**
  * Zählliste als Excel-Datei:
  *  Blatt "Zählliste": je Betriebsmittel eine Zeile, je Plan eine Spalte, Summe
+ *  Blatt "Je Art": alle Steckdosen, alle Schalter … zusammen, je Plan eine Spalte
  *  Blatt "Je Gruppe": Summen je Gewerk
+ * leftOut = Namen der Pläne, die in der Zählung abgewählt sind (steht als Hinweis oben im Blatt)
  */
-export async function exportCountExcel(project: Project, plans: { id: number; name: string; data: any }[], groups: TradeGroup[]) {
+export async function exportCountExcel(project: Project, plans: { id: number; name: string; data: any }[], groups: TradeGroup[], leftOut: string[] = []) {
   const ExcelJS: any = (await import('exceljs')).default;
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Elektroplaner';
 
-  const perPlan = plans.map((p) => ({ name: p.name, rows: countItems(normalizePlanData(p.data).items, groups) }));
-  const all = new Map<string, CountRow & { perPlan: number[] }>();
-  perPlan.forEach((pp, idx) => {
-    for (const r of pp.rows) {
-      const cur = all.get(r.key) || { ...r, qty: 0, symbols: 0, perPlan: plans.map(() => 0) };
-      cur.qty += r.qty;
-      cur.symbols += r.symbols;
-      cur.perPlan[idx] += r.qty;
-      all.set(r.key, cur);
-    }
-  });
-  const rows = sortRows([...all.values()], groups) as (CountRow & { perPlan: number[] })[];
+  const rows = countPlans(plans.map((p) => normalizePlanData(p.data).items), groups);
 
   // ---- Blatt 1
   const ws = wb.addWorksheet('Zählliste');
   ws.addRow([`Zählliste – ${project.name}`]).font = { bold: true, size: 14 };
   ws.addRow([[project.number && `Projekt-Nr. ${project.number}`, project.customer && `Kunde: ${project.customer}`, project.address].filter(Boolean).join('   ·   ')]);
   ws.addRow([`Stand: ${new Date().toLocaleString('de-DE')}`]);
-  ws.addRow([]);
+  ws.addRow([leftOut.length ? `Nicht mitgezählt: ${leftOut.join(', ')}` : '']);
   // Stammdaten (Hersteller, Art.-Nr., Preis) nur, wenn sie vorkommen
   const hasArt = rows.some((r) => r.manufacturer || r.articleNo || r.price != null);
   const artHead = hasArt ? ['Hersteller', 'Artikel-Nr.'] : [];
@@ -57,6 +48,18 @@ export async function exportCountExcel(project: Project, plans: { id: number; na
     ws.getColumn(4).width = 20; ws.getColumn(5).width = 16;
   }
   ws.views = [{ state: 'frozen', ySplit: 5 }];
+
+  // ---- Blatt: Zwischensummen je Art
+  const wa = wb.addWorksheet('Je Art');
+  const ah = wa.addRow(['Art', 'Betriebsmittel', ...plans.map((p) => p.name), 'Summe Stück']);
+  ah.font = { bold: true };
+  ah.eachCell((c: any) => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE8EEF6' } }; c.border = { bottom: { style: 'thin' } }; });
+  for (const a of countByArt(rows)) {
+    wa.addRow([a.art, 'Summe', ...a.perPlan, a.qty]).font = { bold: true };
+    for (const r of a.rows) wa.addRow(['', r.name, ...r.perPlan.map((v) => v || ''), r.qty]);
+  }
+  wa.columns.forEach((col: any, i: number) => { col.width = i === 0 ? 22 : i === 1 ? 34 : 13; });
+  wa.views = [{ state: 'frozen', xSplit: 2, ySplit: 1 }];
 
   // ---- Blatt 2
   const wg = wb.addWorksheet('Je Gruppe');

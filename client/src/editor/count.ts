@@ -73,6 +73,69 @@ export function countByRoom(items: Item[], groups: TradeGroup[], massstab: strin
   return out;
 }
 
+// ---------------- Mehrere Pläne (z. B. EG, OG, DG) und Zwischensummen je Art
+
+/** Reihenfolge der Arten in Zählung und Excel, danach alphabetisch */
+const ART_ORDER = ['Steckdosen', 'Schalter / Taster', 'Leuchten', 'Leuchtenauslässe', 'Anschlüsse', 'Rahmen', 'KNX', 'Netzwerk / TV', 'Sprechanlage', 'Brandmeldeanlage', 'Einbruchmeldeanlage'];
+/** Ordner, die für sich schon eine Art sind – hier zählt der Name nicht (ein „Klingeltaster“ ist kein Lichttaster) */
+const ART_OF_FOLDER: Record<string, string> = {
+  Rahmen: 'Rahmen', KNX: 'KNX', 'Netzwerk / TV': 'Netzwerk / TV', 'Datentechnik / IT': 'Netzwerk / TV',
+  Sprechanlage: 'Sprechanlage', Türsprechanlage: 'Sprechanlage', Brandmelder: 'Brandmeldeanlage', Brandmeldeanlage: 'Brandmeldeanlage',
+  EMA: 'Einbruchmeldeanlage', Einbruchmeldeanlage: 'Einbruchmeldeanlage', Videoanlage: 'Videoanlage', Zutrittskontrolle: 'Zutrittskontrolle',
+};
+
+/**
+ * Art eines Betriebsmittels für die Zwischensummen. Gleiche Dinge liegen in verschiedenen Ordnern (Neuber, CAD-Legende,
+ * Bibliothek, Stammdaten), deshalb entscheidet der Name – der Ordner nur bei den eigenen Gewerken oder wenn der Name nichts hergibt.
+ */
+export function artOf(name: string, category: string): string {
+  const folder = category.replace(/^(CAD|Stammdaten) · /, '').trim();
+  if (ART_OF_FOLDER[folder]) return ART_OF_FOLDER[folder];
+  const n = name.toLowerCase();
+  if (/daten(steck)?dose|netzwerk|wlan|telefon|antenne|\b(tv|sat|edv|rj45)\b/.test(n) && !/würfel/.test(n)) return 'Netzwerk / TV';
+  if (/steckdose|schuko|\bcee\b/.test(n) && !/würfel|verteiler/.test(n)) return 'Steckdosen';
+  if (/schalter|taster|dimmer|bewegungsmelder|präsenzmelder|automatik/.test(n)) return 'Schalter / Taster';
+  if (/leuchtenauslass|lichtauslass/.test(n)) return 'Leuchtenauslässe';
+  if (/leuchte|leuchtstoff|strahler|downlight|lichtband|lichtvoute|led-panel|lampe/.test(n)) return 'Leuchten';
+  if (/anschluss|elektroherd|\bherd/.test(n)) return 'Anschlüsse';
+  return !folder || /^(Elektro Neuber \(CAD\)|Installationen|Beleuchtung|Steckdosen|Schalter \/ Taster|Leuchten|Verteilung \/ Sonstiges|Allgemein)$/.test(folder) ? 'Sonstiges' : folder;
+}
+
+export interface PlanCountRow extends CountRow { /** Stück je Plan, gleiche Reihenfolge wie die übergebenen Pläne */ perPlan: number[] }
+
+/** Zählt mehrere Pläne zusammen: eine Zeile je Betriebsmittel, Stückzahl je Plan und Summe */
+export function countPlans(itemsPerPlan: Item[][], groups: TradeGroup[]): PlanCountRow[] {
+  const all = new Map<string, PlanCountRow>();
+  itemsPerPlan.forEach((items, idx) => {
+    for (const r of countItems(items, groups)) {
+      const cur = all.get(r.key) || { ...r, qty: 0, symbols: 0, perPlan: itemsPerPlan.map(() => 0) };
+      cur.qty += r.qty;
+      cur.symbols += r.symbols;
+      cur.perPlan[idx] += r.qty;
+      all.set(r.key, cur);
+    }
+  });
+  return sortRows([...all.values()], groups) as PlanCountRow[];
+}
+
+export interface ArtCount { art: string; rows: PlanCountRow[]; symbols: number; qty: number; perPlan: number[] }
+
+/** Zwischensummen je Art (alle Steckdosen, alle Schalter …) mit den zugehörigen Zeilen */
+export function countByArt(rows: PlanCountRow[]): ArtCount[] {
+  const m = new Map<string, ArtCount>();
+  for (const r of rows) {
+    const art = artOf(r.name, r.category);
+    let a = m.get(art);
+    if (!a) { a = { art, rows: [], symbols: 0, qty: 0, perPlan: r.perPlan.map(() => 0) }; m.set(art, a); }
+    a.rows.push(r);
+    a.symbols += r.symbols;
+    a.qty += r.qty;
+    r.perPlan.forEach((v, i) => { a!.perPlan[i] += v; });
+  }
+  const rank = (s: string) => { const i = ART_ORDER.indexOf(s); return s === 'Sonstiges' ? 999 : i < 0 ? 99 : i; };
+  return [...m.values()].sort((a, b) => rank(a.art) - rank(b.art) || a.art.localeCompare(b.art, 'de'));
+}
+
 /** Summen je Gruppe */
 export function totalsByGroup(rows: CountRow[]) {
   const m = new Map<string, { groupName: string; groupId: number | null; qty: number; symbols: number }>();

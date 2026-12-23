@@ -140,6 +140,19 @@ Nur in der Verwaltung: **Stammdaten → Symbol-Bibliothek** → beim Symbol **�
 - Die Änderung gilt **überall**: in allen Plänen (auch bereits gesetzte Symbole), im PDF, in Legende und Stückliste –
   auch bei eigenen Betriebsmitteln (Stammdaten), die dieses Symbol verwenden.
 
+## Zählung über mehrere Pläne (EG, OG, DG …)
+Alle Pläne einer Baustelle lassen sich zusammen zählen – dafür müssen sie nur in **derselben Baustelle** liegen.
+1. Einen der Pläne öffnen → rechts **„Zählung“** → oben **„Ganze Baustelle“**.
+2. Jeder Plan hat eine eigene Spalte, rechts steht die **Summe**. Bei vielen Plänen seitlich wischen, die Summe bleibt stehen.
+3. Unter **„Pläne: alle … auswählen“** Pläne abwählen, die nicht mitzählen sollen (z. B. eine alte Fassung).
+   Die Auswahl merkt sich das Gerät je Baustelle; neue Pläne zählen automatisch mit.
+- **Zwischensummen:** Die hinterlegten Zeilen fassen gleiche Dinge zusammen („Steckdosen“, „Schalter / Taster“, „Leuchten“ …).
+  Zugeordnet wird nach dem **Namen** des Betriebsmittels, egal in welchem Ordner es liegt. Herd- und Festanschlüsse stehen
+  unter „Anschlüsse“, Datendosen unter „Netzwerk / TV“.
+- Gezählt wird in **Stück**: Eine Steckdose 2-fach zählt als 2.
+- **Excel** aus der Zählung enthält nur die ausgewählten Pläne (abgewählte stehen oben als Hinweis) und zusätzlich das Blatt **„Je Art“**.
+  „Zählliste Baustelle (Excel)“ auf der Baustellen-Seite enthält immer alle Pläne.
+
 ## Räume und Raumzählung
 1. Unter „Ebenen“ den **Maßstab** eintragen (z. B. `1:50`) – dann rechnet die App Fläche und Umfang aus.
 2. Werkzeug **„▱ Raum“** (Taste G):
