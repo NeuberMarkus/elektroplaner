@@ -9,13 +9,14 @@ import { PART_DEFAULT_CM, PART_ICONS, PART_LABELS, PART_ORDER, PART_SHORT, PART_
 import { absPoints, activeRooms, fmtM, fmtM2, isRoom, parseScale, polyCentroid, polyPerimeter, ptToM, roomArea, roomOf, sortRoomsByName } from './rooms';
 import { SHAPE_LABELS, UNIT_FACTOR, WALL_PRESETS, WALL_THICK_CM, absShapePoints, arcThrough, dimGeometry, fmtLenPt, fmtUnit, isBoxShape, isCover, isRoundBox, isShape, type LenUnit, makeShapeGeometry, polylineLength, projectOnSegment, pointInPoly, polyTouchesPath, rotateShape, shapeMainAngle, shapeTouchesBox, shapeTouchesPath, simplify } from './shapes';
 import { polyArea } from './rooms';
-import { ARTICLE_INFO, CATEGORIES, SYMBOLS, getSymbol, SYMBOL_BASE, HALO_R, STROKE, LABEL_SIZE, BADGE_SIZE, FRAME_MAX, fillOf, frameSymbolId, isCadCategory, libraryReady, type SymbolDef } from '../symbols';
-import { can, deviceLabel, fmtDate, markCentered, normalizePlanData, uid, ROLE_LABELS, ROOM_COLOR, isActive } from '../util';
+import { ARTICLE_INFO, CATEGORIES, SYMBOLS, getSymbol, SYMBOL_BASE, HALO_R, STROKE, LABEL_SIZE, BADGE_SIZE, FRAME_MAX, fillOf, frameSymbolId, isCadCategory, isOwnChanged, libraryReady, type SymbolDef } from '../symbols';
+import { can, deviceLabel, findGroup, fmtDate, groupKey, markCentered, normalizePlanData, uid, ROLE_LABELS, ROOM_COLOR, isActive } from '../util';
 import { loadPdf, renderPage, renderRegion, getPdfLayers, paperName, getPageTexts, pickDimension, pageTransform } from './pdf';
 import { analyzePage, filterPdf, hiddenStyleSpec, keyColor, pathInAreas, pickStyle, specFromKey, specKey, styleLabel } from './pdfStyles';
 import type { StyleAnalysis } from './pdfStyles';
 import type { PdfDoc, PdfLayer, PdfText } from './pdf';
 import SymbolPreview from '../components/SymbolPreview';
+import { textsUpsideDown, uprightTexts } from '../symbolEdit';
 import CountPanel from './CountPanel';
 import { countItems } from './count';
 import ExportDialog from './ExportDialog';
@@ -736,7 +737,7 @@ export default function Editor({ planId, versionId, user, groups, reloadGroups, 
 
   const groupForNew = (sym: SymbolDef): number | null => {
     if (newGroup !== 'auto') return Number(newGroup);
-    const byName = groups.find((g) => g.name.toLowerCase() === (sym.defaultGroup || '').toLowerCase());
+    const byName = findGroup(groups, sym.defaultGroup);
     return byName?.id ?? groups[0]?.id ?? null;
   };
 
@@ -760,7 +761,7 @@ export default function Editor({ planId, versionId, user, groups, reloadGroups, 
     const meta = newMeta();
     const created: DeviceItem[] = t.items.map((ti) => {
       const sym = getSymbol(ti.symbolId);
-      const g = groups.find((x) => x.name.toLowerCase() === (ti.groupName || '').toLowerCase());
+      const g = findGroup(groups, ti.groupName);
       return {
         id: uid(), kind: 'device', symbolId: ti.symbolId, x: x + ti.dx * k, y: y + ti.dy * k, rotation: ti.rotation || 0, scale: ti.scale || 1,
         count: ti.count || 1, circuit: ti.circuit || '', height: ti.height || '', note: '', groupId: g ? g.id : groupForNew(sym), showLabel: true, meta: { ...meta },
@@ -777,7 +778,7 @@ export default function Editor({ planId, versionId, user, groups, reloadGroups, 
     const cx = devs.reduce((s, d) => s + d.x, 0) / devs.length, cy = devs.reduce((s, d) => s + d.y, 0) / devs.length;
     const items = devs.map((d) => ({
       symbolId: d.symbolId, dx: (d.x - cx) / k, dy: (d.y - cy) / k, rotation: d.rotation, scale: d.scale, count: d.count,
-      circuit: d.circuit, height: d.height, groupName: groups.find((g) => g.id === d.groupId)?.name || '',
+      circuit: d.circuit, height: d.height, groupName: groupKey(groups.find((g) => g.id === d.groupId)),
     }));
     try { await api.post('/api/templates', { name: name.trim(), items }); reloadMaster(); showToast(`Vorlage „${name.trim()}“ gespeichert – links unter „Vorlagen“.`); }
     catch (e: any) { alert(e.message); }
@@ -1022,7 +1023,7 @@ export default function Editor({ planId, versionId, user, groups, reloadGroups, 
   const placeFrame = (fach: number, orient: 'h' | 'v', x: number, y: number) => {
     if (readOnlyRef.current) return;
     if (!layerEditable('devices')) { showToast('Die Ebene „Betriebsmittel“ ist ausgeblendet oder gesperrt.'); return; }
-    const gid = newGroup !== 'auto' ? Number(newGroup) : (groups.find((g) => g.name.toLowerCase() === 'elektro')?.id ?? groups[0]?.id ?? null);
+    const gid = newGroup !== 'auto' ? Number(newGroup) : (findGroup(groups, 'Elektro')?.id ?? groups[0]?.id ?? null);
     const f: FrameItem = { id: uid(), kind: 'frame', x, y, fach, orient, ids: [], groupId: gid, meta: newMeta() };
     applyItems((cur) => [...cur, f]);
     setSelectedIds([f.id]);
@@ -2171,7 +2172,7 @@ export default function Editor({ planId, versionId, user, groups, reloadGroups, 
                         {Array.from({ length: FRAME_MAX }, (_, i) => i + 1).map((n) => (
                           <div key={n} className={`sym-tile ${tool.kind === 'frame' && tool.fach === n ? 'on' : ''} ${readOnly ? 'disabled' : ''}`} title={`Rahmen ${n}-fach setzen`}
                             onClick={() => { if (!readOnly) setTool(tool.kind === 'frame' && tool.fach === n ? { kind: 'select' } : { kind: 'frame', fach: n, orient: frameOrient }); }}>
-                            <SymbolPreview sym={getSymbol(frameSymbolId(n))} color={colorOf(groups.find((g) => g.name.toLowerCase() === 'elektro')?.id ?? null)} />
+                            <SymbolPreview sym={getSymbol(frameSymbolId(n))} color={colorOf(findGroup(groups, 'Elektro')?.id ?? null)} />
                             <span>Rahmen {n}-fach</span>
                           </div>
                         ))}
@@ -2193,7 +2194,7 @@ export default function Editor({ planId, versionId, user, groups, reloadGroups, 
                     <button key={t.id} className={`tpl-tile ${tool.kind === 'tpl' && tool.id === t.id ? 'on' : ''}`} disabled={readOnly}
                       title={`${t.items.length} Symbole – antippen, dann in den Plan tippen`}
                       onClick={() => setTool(tool.kind === 'tpl' && tool.id === t.id ? { kind: 'select' } : { kind: 'tpl', id: t.id })}>
-                      <SymbolPreview sym={getSymbol(t.items[0]?.symbolId)} color={colorOf(groups.find((g) => g.name === t.items[0]?.groupName)?.id ?? null)} size={24} />
+                      <SymbolPreview sym={getSymbol(t.items[0]?.symbolId)} color={colorOf(findGroup(groups, t.items[0]?.groupName)?.id ?? null)} size={24} />
                       <span>{t.name} <small className="muted">({t.items.length})</small></span>
                     </button>
                   ))}
@@ -2213,8 +2214,8 @@ export default function Editor({ planId, versionId, user, groups, reloadGroups, 
                         {list.map((s) => {
                           const g = groupForNew(s);
                           return (
-                            <div key={s.id} className={`sym-tile ${tool.kind === 'place' && tool.symbolId === s.id ? 'on' : ''} ${readOnly ? 'disabled' : ''}`}
-                              onPointerDown={(e) => startSymbolDrag(s.id, e)} title={s.name}>
+                            <div key={s.id} className={`sym-tile ${tool.kind === 'place' && tool.symbolId === s.id ? 'on' : ''} ${readOnly ? 'disabled' : ''} ${isOwnChanged(s.id) ? 'own-changed' : ''}`}
+                              onPointerDown={(e) => startSymbolDrag(s.id, e)} title={isOwnChanged(s.id) ? `${s.name} – von dir geändert (nur für dich)` : s.name}>
                               <SymbolPreview sym={s} color={colorOf(g)} fill={fillColorOf(g)} count={s.defaultCount} />
                               <span>{s.name}</span>
                             </div>
@@ -2312,7 +2313,7 @@ export default function Editor({ planId, versionId, user, groups, reloadGroups, 
                 {tool.kind === 'frame' && placeGhost && (
                   <Group listening={false} opacity={0.5}>
                     <FrameNode f={{ id: '__frameghost', kind: 'frame', x: placeGhost.x, y: placeGhost.y, fach: tool.fach, orient: tool.orient, ids: [], groupId: null, meta: {} }}
-                      symbolScale={symbolScale} hs={hs} color={colorOf(groups.find((g) => g.name.toLowerCase() === 'elektro')?.id ?? groups[0]?.id ?? null)} selected={false} draggable={false} ghost />
+                      symbolScale={symbolScale} hs={hs} color={colorOf(findGroup(groups, 'Elektro')?.id ?? groups[0]?.id ?? null)} selected={false} draggable={false} ghost />
                   </Group>
                 )}
                 {items.filter((i): i is DeviceItem => i.kind === 'device' && isVisible(i)).map((it) => (
@@ -3063,20 +3064,22 @@ const DeviceNode = React.memo(function DeviceNode({ it, color, fillColor, symbol
   const s = SYMBOL_BASE * (it.scale || 1) * symbolScale;
   const label = showLabels && it.showLabel ? deviceLabel(it) : '';
   const deleted = it.meta?.review === 'deleted';
+  // auf dem Kopf stehende Symbole: Texte trotzdem lesbar
+  const flip = textsUpsideDown(it.rotation);
   return (
     <Group id={it.id} name="item" x={it.x} y={it.y} draggable={draggable} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} opacity={deleted ? 0.4 : 1}>
       <Group rotation={it.rotation} scaleX={s * inner} scaleY={s * inner}>
         {/* Markierung; ausgeschaltet bleibt der Kreis unsichtbar als Trefferfläche erhalten */}
         <Circle radius={HALO_R} fill={halo ? fillColor || color : 'rgba(0,0,0,0)'} opacity={fillColor ? 0.3 : 0.18} perfectDrawEnabled={false}
           hitFunc={(ctx, shape) => { ctx.beginPath(); ctx.arc(0, 0, Math.max(HALO_R, minHitR / (s * inner)), 0, Math.PI * 2, false); ctx.closePath(); ctx.fillStrokeShape(shape); }} />
-        {sym.prims.map((p, i) =>
+        {(flip ? uprightTexts(sym.prims) : sym.prims).map((p, i) =>
           'img' in p ? (
             <ImgPrim key={i} src={p.img} x={p.x} y={p.y} w={p.w} h={p.h} />
           ) : 'd' in p ? (
             <Path key={i} data={p.d} stroke={color} strokeWidth={STROKE} lineCap="round" lineJoin="round" perfectDrawEnabled={false}
               fill={fillOf(p.fill, fillColor || color)} listening={false} />
           ) : (
-            <Text key={i} text={p.text} x={p.x - 30} y={p.y - p.size / 2} width={60} height={p.size} align="center" verticalAlign="middle"
+            <Text key={i} text={p.text} x={p.x} y={p.y} offsetX={30} offsetY={p.size / 2} rotation={flip ? 180 : 0} width={60} height={p.size} align="center" verticalAlign="middle"
               fontSize={p.size} fontStyle="bold" fontFamily="Arial, Helvetica, sans-serif" fill={color} listening={false} />
           ),
         )}
@@ -3850,7 +3853,7 @@ function GroupsPanel({ groups, items, hidden, setHidden }: {
   const countOf = (gid: number | null) => items.filter((i) => i.kind === 'device' && (groups.some((g) => g.id === i.groupId) ? i.groupId : null) === gid).length;
   const toggle = (gid: number | null) => { const n = new Set(hidden); n.has(gid) ? n.delete(gid) : n.add(gid); setHidden(n); };
   const only = (gid: number | null) => setHidden(new Set<number | null>([...groups.map((g) => g.id), null].filter((x) => x !== gid)));
-  const rows: { id: number | null; name: string; color: string }[] = [...groups.map((g) => ({ id: g.id, name: g.name, color: g.color }))];
+  const rows: { id: number | null; name: string; color: string; own?: boolean }[] = [...groups.map((g) => ({ id: g.id, name: g.name, color: g.color, own: g.own }))];
   if (countOf(null) > 0) rows.push({ id: null, name: 'ohne Gruppe', color: '#222' });
   return (
     <div className="panel-section">
@@ -3860,7 +3863,7 @@ function GroupsPanel({ groups, items, hidden, setHidden }: {
           {rows.map((g) => (
             <tr key={String(g.id)} className={hidden.has(g.id) ? 'off' : ''}>
               <td><input type="checkbox" checked={!hidden.has(g.id)} onChange={() => toggle(g.id)} /></td>
-              <td><span className="swatch" style={{ background: g.color }} /> {g.name}</td>
+              <td><span className="swatch" style={{ background: g.color }} /> {g.name}{g.own && <span className="tag-changed" title="Von dir geändert – gilt nur für dich">geändert</span>}</td>
               <td className="num">{countOf(g.id)}</td>
               <td><button className="small" onClick={() => only(g.id)}>nur diese</button></td>
             </tr>

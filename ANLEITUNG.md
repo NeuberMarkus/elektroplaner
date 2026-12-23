@@ -104,6 +104,16 @@ Ein Rahmen hat feste **Plätze** (3-fach = 3 Plätze) im engen Abstand, wie Scha
 - Im Rahmen werden die Betriebsmittel automatisch **etwas kleiner** gezeichnet (auch im PDF), damit sie nicht am Rahmen anliegen.
 - **Zählung, Excel und PDF-Stückliste** enthalten die Rahmen als eigene Zeilen („Rahmen 3-fach“ …), auch leere und je Raum.
 
+## Wer ändert was? (Administrator und Benutzer)
+Das gilt für die **Symbol-Bibliothek**, die **Gruppen/Farben** und die **Ordner je Baustelle**:
+- **Administrator:** Seine Änderungen sind der **Standard für alle** – als wären sie schon immer so gewesen, ohne Kennzeichnung.
+- **Büro:** Darf ebenfalls ändern, das gilt aber **nur für ihn selbst**. Geändertes ist orange markiert („von dir geändert“),
+  im Plan links mit einem **orangen Punkt** am Symbol. Mit **↺** gilt wieder der Standard. Alle anderen merken davon nichts.
+- **Achtung:** Eigene Farben und Zeichnungen erscheinen auch in den **PDFs, die dieser Benutzer erstellt**.
+- Nur der Administrator kann Symbole und Gruppen **löschen**, Ordner hinzufügen oder entfernen und die CAD-Farben übernehmen.
+  **Neue** Gruppen und **eigene Betriebsmittel** (Stammdaten) gelten immer für alle, auch wenn das Büro sie anlegt.
+- Ändert der Administrator etwas, das ein Benutzer für sich angepasst hat, behält der Benutzer an dieser Stelle seine eigene Einstellung.
+
 ## Symbol-Bibliothek verwalten
 „Verwaltung“ → Stammdaten → **„Symbol-Bibliothek (mitgelieferte Betriebsmittel)“** – oder im Plan links „⚙ Symbole verwalten“.
 - **Haken weg** = Symbol ausblenden („wegstreichen“); der Haken am Ordner blendet den ganzen Ordner aus (z. B. „CAD · Zeitdienstanlage“).
@@ -122,7 +132,10 @@ Ein Rahmen hat feste **Plätze** (3-fach = 3 Plätze) im engen Abstand, wie Scha
 - **Drehen:** In der Liste mit **⟳** (90° je Klick) – bei den eigenen Stammdaten und bei der Symbol-Bibliothek.
   Oder im Fenster „Betriebsmittel bearbeiten“ unter dem Symbol mit **⟲ / ⟳**, bzw. im Zeichen-Fenster (✎) mit „⟲ 90° / ⟳ 90°“.
   Das gilt für neu gesetzte und für schon gesetzte Symbole in allen Plänen. Eigene Bilder werden dabei selbst mitgedreht.
-- **↺** setzt ein Symbol zurück, „Alles zurücksetzen“ die ganze Bibliothek. Die Änderungen gelten für alle Baustellen und alle Geräte.
+- **Zurück zum Original (Administrator):** Zeichnung über **✎ → „↺ Wie geliefert“**, Name durch Leeren des Feldes, die ganze Bibliothek mit „Alles zurücksetzen“.
+  Benutzer verwerfen ihre eigenen Änderungen mit **↺** in der Zeile oder „↺ Meine Änderungen verwerfen“.
+- **Steckdosen, Daten- und Antennendosen** der CAD-Legende stehen mit dem Anschluss nach oben (Wandseite), wie die Neuber-Symbole.
+  In älteren Plänen bleiben bereits gesetzte Dosen so, wie sie eingezeichnet wurden.
 
 ### Symbol-Zeichnung bearbeiten (z. B. einen Strich wegnehmen)
 Nur in der Verwaltung: **Stammdaten → Symbol-Bibliothek** → beim Symbol **„✎“** (im Plan selbst geht das bewusst nicht).
@@ -333,7 +346,7 @@ Liegt im App-Ordner eine Datei `Logo….png` (oder .jpg), wird sie beim ersten S
 | Rolle | darf |
 |---|---|
 | Inhaber/Admin | alles, inkl. Benutzerverwaltung |
-| Büro | Baustellen/Pläne anlegen, alles bearbeiten, Monteur-Änderungen prüfen |
+| Büro | Baustellen/Pläne anlegen, alles bearbeiten, Monteur-Änderungen prüfen; Symbole, Gruppen und Ordner nur für sich selbst ändern |
 | Monteur (Einfügen + Löschen) | einfügen und löschen – beides wird **markiert**, bis das Büro es übernimmt |
 | Monteur (Einfügen) | nur einfügen (orange markiert) |
 

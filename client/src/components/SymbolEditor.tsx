@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { STROKE, fillOf, getSymbol, originalPrims, type SymbolPrim } from '../symbols';
+import { STROKE, fillOf, getLibOwn, getSymbol, originalPrims, type SymbolPrim } from '../symbols';
 import { circlePath, piecesToPrims, primsToPieces, rotatePrims, samePrims, translatePrim } from '../symbolEdit';
 import { symbolBox } from '../editor/frames';
 import { saveSymbolDrawing } from '../libraryApi';
 import SymbolPreview from './SymbolPreview';
 
 type Mode = 'select' | 'line' | 'circle' | 'text';
-const VB = 24; // sichtbarer Bereich: -24 … +24 Symboleinheiten
+const VB_MIN = 24; // sichtbarer Bereich mindestens -24 … +24 Symboleinheiten, bei großen Symbolen mehr
 const snap = (v: number) => Math.round(v * 2) / 2;
 
 /**
@@ -19,6 +19,12 @@ export default function SymbolEditor({ symbolId, color = '#1e63c8', onClose, onS
   const sym = getSymbol(symbolId);
   const orig = useMemo(() => originalPrims(symbolId), [symbolId]);
   const [pieces, setPieces] = useState<SymbolPrim[]>(() => primsToPieces(sym.prims));
+  /** sichtbarer Bereich: so groß, dass die ganze Zeichnung mit etwas Rand hineinpasst (bleibt beim Bearbeiten gleich) */
+  const VB = useMemo(() => {
+    const m = [sym.prims, orig].map((prims) => { const b = symbolBox({ id: '', name: '', category: '', prims }); return Math.max(-b.x1, -b.y1, b.x2, b.y2); });
+    return Math.max(VB_MIN, Math.ceil((Math.max(...m) + 4) / 2) * 2);
+  }, [symbolId]);
+  const personal = getLibOwn() !== null;
   const [hist, setHist] = useState<SymbolPrim[][]>([]);
   const [sel, setSel] = useState<Set<number>>(new Set());
   const [mode, setMode] = useState<Mode>('select');
@@ -255,15 +261,14 @@ export default function SymbolEditor({ symbolId, color = '#1e63c8', onClose, onS
                 <button className="small" onClick={() => moveSel(0.5, 0)} title="nach rechts">→</button>
               </div>
             )}
-            <button disabled={isOrig} onClick={() => change(primsToPieces(orig))} title="Zeichnung wie geliefert">↺ Wie geliefert</button>
+            <button disabled={isOrig} onClick={() => change(primsToPieces(orig))} title={personal ? 'Zeichnung wieder wie vom Administrator eingestellt' : 'Zeichnung wie ursprünglich geliefert'}>{personal ? '↺ Standard' : '↺ Wie geliefert'}</button>
             <h4>Vorschau</h4>
             <div className="sym-editor-prev">
               <SymbolPreview sym={preview} color={color} size={64} />
               <SymbolPreview sym={preview} color={color} size={34} />
               <SymbolPreview sym={preview} color={color} size={22} />
             </div>
-            <p className="hint tiny">Die Änderung gilt überall, wo das Symbol verwendet wird – auch in bestehenden Plänen, im PDF und in der Legende.
-              „↺ Wie geliefert“ holt das Original jederzeit zurück.</p>
+            <p className="hint tiny">{personal ? 'Die Änderung gilt nur für dich, aber überall, wo das Symbol verwendet wird – auch in bestehenden Plänen und im PDF. „↺ Standard“ holt die Zeichnung des Administrators zurück.' : 'Die Änderung gilt für alle Benutzer und überall, wo das Symbol verwendet wird – auch in bestehenden Plänen, im PDF und in der Legende. „↺ Wie geliefert“ holt das Original jederzeit zurück.'}</p>
             {err && <div className="error">{err}</div>}
           </div>
         </div>

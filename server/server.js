@@ -178,9 +178,13 @@ function planSummary(p) {
 }
 
 // ---------------------------------------------------------------- Anmeldung
+/** Symbole, die in älteren Plänen einmal um 180° nachgedreht werden (siehe db.js) */
+function symbolTurn() {
+  try { return JSON.parse(db.prepare("SELECT value FROM settings WHERE key = 'symbolTurn'").get()?.value || '[]'); } catch { return []; }
+}
 app.get('/api/auth/status', wrap((req, res) => {
   const n = db.prepare('SELECT COUNT(*) AS n FROM users').get().n;
-  res.json({ needsSetup: n === 0, needsSetupKey: n === 0 && !!process.env.SETUP_KEY, user: currentUser(req) });
+  res.json({ needsSetup: n === 0, needsSetupKey: n === 0 && !!process.env.SETUP_KEY, user: currentUser(req), symbolTurn: symbolTurn() });
 }));
 
 // Programmversion (für „Neue Version verfügbar“ und die Anzeige in der Verwaltung)
@@ -550,22 +554,64 @@ app.get('/api/projects/:id/files', auth(), wrap((req, res) => {
   }
   const folders = db.prepare('SELECT * FROM project_folders WHERE project_id = ? AND deleted_at IS NULL ORDER BY name COLLATE NOCASE').all(project.id);
   const files = db.prepare('SELECT * FROM project_files WHERE project_id = ? AND deleted_at IS NULL ORDER BY created_at DESC').all(project.id);
+  const structure = structureFor(req.user);
+  // persönlich umbenannter Ordner: auch in der Dateiliste so anzeigen (nicht, wenn er in dieser Baustelle anders heißt)
+  const ownFolderName = (f) => {
+    const s = f.std_key && f.parent_id === null ? structure.find((x) => x.key === f.std_key) : null;
+    return s?.own && s.std.name === f.name ? s.name : f.name;
+  };
   res.json({
-    folders: folders.map((f) => ({ id: f.id, parentId: f.parent_id, name: f.name, createdAt: f.created_at })),
+    folders: folders.map((f) => ({ id: f.id, parentId: f.parent_id, name: ownFolderName(f), createdAt: f.created_at })),
     files: files.map((f) => ({ id: f.id, folderId: f.folder_id, name: f.name, mime: f.mime, size: f.size, createdAt: f.created_at, createdByName: userName(f.created_by) })),
     // feste Ordnerstruktur (Kacheln) mit ihrem Ordner, falls schon vorhanden
-    standard: getStructure().map((s) => {
+    standard: structure.map(({ own, std, ...s }) => {
       const top = folders.filter((f) => f.parent_id === null);
-      const f = top.find((x) => x.std_key === s.key) || top.find((x) => x.name.toLowerCase() === s.name.toLowerCase());
+      const f = top.find((x) => x.std_key === s.key) || top.find((x) => x.name.toLowerCase() === (std || s).name.toLowerCase());
       return { ...s, folderId: f?.id ?? null };
     }),
   });
 }));
 
 // ---------------------------------------------------------------- Ordnerstruktur (Verwaltung)
-app.get('/api/folder-structure', auth(), wrap((req, res) => { res.json(getStructure()); }));
+/** Ordnerliste, wie dieser Benutzer sie sieht: eigene Abweichungen mit own/std (= Standard) gekennzeichnet */
+function structureFor(user) {
+  const own = getOwn(user, 'folders');
+  const items = own.items || {};
+  const list = getStructure().map((s) => {
+    const o = items[s.key];
+    if (!o) return s;
+    const m = { ...s, ...o };
+    for (const k of ['must', 'photo']) if (!m[k]) delete m[k];
+    return { ...m, own: true, std: s };
+  });
+  if (Array.isArray(own.order)) {
+    const pos = (s) => { const i = own.order.indexOf(s.key); return i < 0 ? 999 : i; };
+    list.sort((a, b) => pos(a) - pos(b));
+  }
+  return list;
+}
+app.get('/api/folder-structure', auth(), wrap((req, res) => { res.json(structureFor(req.user)); }));
+app.delete('/api/folder-structure/own', auth('projects'), wrap((req, res) => { setOwn(req.user, 'folders', {}); res.json(structureFor(req.user)); }));
 app.put('/api/folder-structure', auth('projects'), wrap((req, res) => {
   const list = structureIn(req.body);
+  if (isPersonal(req.user)) {
+    // nur für diesen Benutzer: Name, Zeichen, Pflicht, Foto und Reihenfolge (Ordner anlegen/entfernen: Administrator)
+    const std = getStructure(), own = {}, items = {};
+    for (const s of std) {
+      const e = list.find((x) => x.key === s.key);
+      if (!e) continue;
+      const d = {};
+      if (e.name !== s.name) d.name = e.name;
+      if (e.icon !== s.icon) d.icon = e.icon;
+      for (const k of ['must', 'photo']) if (!!e[k] !== !!s[k]) d[k] = !!e[k];
+      if (Object.keys(d).length) items[s.key] = d;
+    }
+    if (Object.keys(items).length) own.items = items;
+    const order = list.map((e) => e.key).filter((k) => std.some((s) => s.key === k));
+    if (order.join() !== std.map((s) => s.key).join()) own.order = order;
+    setOwn(req.user, 'folders', own);
+    return res.json(structureFor(req.user));
+  }
   // umbenannte Einträge: Ordner in allen Baustellen mit umbenennen
   const old = getStructure();
   for (const s of list) {
@@ -891,9 +937,28 @@ app.post('/api/versions/:vid/restore', auth('edit'), wrap((req, res) => {
   res.json({ ok: true });
 }));
 
+// ---------------------------------------------------------------- Persönliche Änderungen
+// Der Administrator ändert Symbole, Gruppen und Ordner für alle. Ändert ein anderer Benutzer etwas, gilt das nur für ihn
+// (user_overrides) und liegt als Abweichung über dem Standard.
+const isPersonal = (u) => u.role !== 'admin';
+function getOwn(u, kind) {
+  if (!isPersonal(u) || !can(u, 'edit')) return {};
+  const row = db.prepare('SELECT value FROM user_overrides WHERE user_id = ? AND kind = ?').get(u.id, kind);
+  try { const v = row ? JSON.parse(row.value) : {}; return v && typeof v === 'object' ? v : {}; } catch { return {}; }
+}
+function setOwn(u, kind, value) {
+  if (!Object.keys(value).length) { db.prepare('DELETE FROM user_overrides WHERE user_id = ? AND kind = ?').run(u.id, kind); return; }
+  db.prepare('INSERT INTO user_overrides (user_id, kind, value) VALUES (?, ?, ?) ON CONFLICT(user_id, kind) DO UPDATE SET value = excluded.value').run(u.id, kind, JSON.stringify(value));
+}
+
 // ---------------------------------------------------------------- Gruppen / Gewerke
 app.get('/api/groups', auth(), wrap((req, res) => {
-  res.json(db.prepare('SELECT id, name, color, fill, sort FROM trade_groups ORDER BY sort, id').all());
+  const own = getOwn(req.user, 'groups');
+  res.json(db.prepare('SELECT id, name, color, fill, sort, aliases FROM trade_groups ORDER BY sort, id').all().map((g) => {
+    const std = { name: g.name, color: g.color, fill: g.fill };
+    const out = { ...g, aliases: g.aliases ? g.aliases.split('\n') : [] };
+    return own[g.id] ? { ...out, ...own[g.id], own: true, std } : out;
+  }));
 }));
 const validColor = (c) => (/^#[0-9a-fA-F]{6}$/.test(String(c)) ? String(c) : '#444444');
 const validFill = (c) => (/^#[0-9a-fA-F]{6}$/.test(String(c || '')) ? String(c) : '');
@@ -906,19 +971,38 @@ app.post('/api/groups', auth('edit'), wrap((req, res) => {
 }));
 app.put('/api/groups/:id', auth('edit'), wrap((req, res) => {
   const id = intParam(req.params.id);
-  const old = db.prepare('SELECT fill FROM trade_groups WHERE id = ?').get(id);
-  const fill = 'fill' in req.body ? validFill(req.body.fill) : old?.fill || '';
-  db.prepare('UPDATE trade_groups SET name = ?, color = ?, fill = ? WHERE id = ?').run(str(req.body.name, 100) || 'Gruppe', validColor(req.body.color), fill, id);
+  const old = db.prepare('SELECT name, color, fill, aliases FROM trade_groups WHERE id = ?').get(id);
+  if (!old) throw new HttpError(404, 'Gruppe nicht gefunden');
+  const next = { name: str(req.body.name, 100) || 'Gruppe', color: validColor(req.body.color), fill: 'fill' in req.body ? validFill(req.body.fill) : old.fill };
+  if (isPersonal(req.user)) {
+    // nur für diesen Benutzer: gespeichert wird, was vom Standard abweicht
+    const own = getOwn(req.user, 'groups');
+    const diff = Object.fromEntries(Object.entries(next).filter(([k, v]) => v !== old[k]));
+    if (Object.keys(diff).length) own[id] = diff; else delete own[id];
+    setOwn(req.user, 'groups', own);
+    return res.json({ ok: true, personal: true });
+  }
+  let aliases = old.aliases ? old.aliases.split('\n') : [];
+  if (next.name !== old.name) aliases = [...new Set([...aliases, old.name])].filter((n) => n.toLowerCase() !== next.name.toLowerCase());
+  db.prepare('UPDATE trade_groups SET name = ?, color = ?, fill = ?, aliases = ? WHERE id = ?').run(next.name, next.color, next.fill, aliases.join('\n'), id);
+  res.json({ ok: true });
+}));
+// eigene Änderung an einer Gruppe verwerfen (wieder wie vom Administrator eingestellt)
+app.delete('/api/groups/:id/own', auth('edit'), wrap((req, res) => {
+  const own = getOwn(req.user, 'groups');
+  delete own[intParam(req.params.id)];
+  setOwn(req.user, 'groups', own);
   res.json({ ok: true });
 }));
 // Farben wie in der CAD-Legende übernehmen: vorhandene Gruppen (gleicher Name) umfärben, fehlende (z. B. Beleuchtung) anlegen
-app.post('/api/groups/cad-colors', auth('edit'), wrap((req, res) => {
-  const all = db.prepare('SELECT id, name FROM trade_groups').all();
+app.post('/api/groups/cad-colors', auth('users'), wrap((req, res) => {
+  const all = db.prepare('SELECT id, name, aliases FROM trade_groups').all();
   let changed = 0, created = 0;
   db.exec('BEGIN');
   try {
     for (const [name, color, fill] of CAD_GROUP_COLORS) {
-      const g = all.find((x) => x.name.trim().toLowerCase() === name.toLowerCase());
+      const g = all.find((x) => x.name.trim().toLowerCase() === name.toLowerCase())
+        || all.find((x) => x.aliases.toLowerCase().split('\n').includes(name.toLowerCase()));
       if (g) { db.prepare('UPDATE trade_groups SET color = ?, fill = ? WHERE id = ?').run(color, fill, g.id); changed++; }
       else {
         const sort = (db.prepare('SELECT MAX(sort) AS m FROM trade_groups').get().m ?? 0) + 1;
@@ -930,7 +1014,8 @@ app.post('/api/groups/cad-colors', auth('edit'), wrap((req, res) => {
   } catch (e) { db.exec('ROLLBACK'); throw e; }
   res.json({ changed, created });
 }));
-app.delete('/api/groups/:id', auth('edit'), wrap((req, res) => {
+// Löschen wirkt in allen Plänen → nur der Administrator
+app.delete('/api/groups/:id', auth('users'), wrap((req, res) => {
   db.prepare('DELETE FROM trade_groups WHERE id = ?').run(intParam(req.params.id));
   res.json({ ok: true });
 }));
@@ -1049,14 +1134,15 @@ app.delete('/api/templates/:id', auth('edit'), wrap((req, res) => {
 
 // ---------------------------------------------------------------- Symbol-Bibliothek: Änderungen an den mitgelieferten Symbolen
 // je Symbol-ID: ausgeblendet, Name, Ordner (Kategorie), Gruppe, Stück je Symbol
-function libraryIn(v) {
+// own = persönliche Änderungen: dort bedeutet hidden:false „wieder einblenden“, Löschen gibt es nicht
+function libraryIn(v, own = false) {
   const out = {};
   if (!v || typeof v !== 'object') return out;
   for (const [id, o] of Object.entries(v).slice(0, 5000)) {
     if (!/^[\w.:-]{1,100}$/.test(id) || !o || typeof o !== 'object' || id.startsWith('frame_')) continue;
     const e = {};
-    if (o.hidden) e.hidden = true;
-    if (o.deleted) e.deleted = true;
+    if (o.hidden) e.hidden = true; else if (own && o.hidden === false) e.hidden = false;
+    if (o.deleted && !own) e.deleted = true;
     for (const k of ['name', 'category', 'group']) { const s = str(o[k], 200); if (s) e[k] = s; }
     const c = Math.round(Number(o.count) || 0);
     if (c >= 1 && c <= 99) e.count = c;
@@ -1084,16 +1170,18 @@ app.get('/api/library', auth(), wrap((req, res) => {
   try { v = row?.value ? JSON.parse(row.value) : {}; } catch { v = {}; }
   res.json(v);
 }));
+// persönliche Änderungen des angemeldeten Benutzers (null = Administrator, ändert den Standard)
+app.get('/api/library/own', auth(), wrap((req, res) => { res.json({ own: isPersonal(req.user) ? getOwn(req.user, 'library') : null }); }));
+app.put('/api/library/own', auth('edit'), wrap((req, res) => {
+  if (!isPersonal(req.user)) throw new HttpError(400, 'Der Administrator ändert die Bibliothek für alle.');
+  const v = libraryIn(req.body, true);
+  setOwn(req.user, 'library', v);
+  res.json(v);
+}));
 app.put('/api/library', auth('edit'), wrap((req, res) => {
+  // für alle ändern darf nur der Administrator (auch Löschen/Wiederherstellen)
+  if (isPersonal(req.user)) throw new HttpError(403, 'Bitte die Seite neu laden – für alle ändert nur der Administrator.');
   const v = libraryIn(req.body);
-  // Symbole löschen/wiederherstellen darf nur der Administrator
-  if (req.user.role !== 'admin') {
-    const row = db.prepare("SELECT value FROM settings WHERE key = 'library'").get();
-    let old = {};
-    try { old = row?.value ? JSON.parse(row.value) : {}; } catch { old = {}; }
-    const del = (o) => Object.keys(o).filter((id) => o[id]?.deleted).sort().join(',');
-    if (del(old) !== del(v)) throw new HttpError(403, 'Symbole löschen darf nur der Administrator.');
-  }
   db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run('library', JSON.stringify(v));
   res.json(v);
 }));

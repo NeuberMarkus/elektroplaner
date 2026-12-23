@@ -187,7 +187,7 @@ export default function ProjectFiles({ project, user, data, err, reload, jump, t
               <span className="file-name"><b>{f.name}</b><small>{countIn(f.id) === 1 ? '1 Datei' : `${countIn(f.id)} Dateien`}</small></span>
               {manage && (
                 <span className="file-actions" onClick={(e) => e.stopPropagation()}>
-                  <button className="small" onClick={() => { const n = prompt('Ordner umbenennen:', f.name); if (n?.trim()) run(() => api.put(`/api/folders/${f.id}`, { name: n.trim() })); }}>Umbenennen</button>
+                  <button className="small" onClick={() => { const n = prompt('Ordner umbenennen:', f.name); if (n?.trim() && n.trim() !== f.name) run(() => api.put(`/api/folders/${f.id}`, { name: n.trim() })); }}>Umbenennen</button>
                   <button className="small" onClick={() => setMove({ kind: 'folder', id: f.id, name: f.name })}>Verschieben</button>
                   <button className="small danger" onClick={() => {
                     const n = countIn(f.id);

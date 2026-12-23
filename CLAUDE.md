@@ -21,6 +21,9 @@ Web-App für Elektroplanung direkt in PDF-Grundrissen (Büro am PC, Monteure am 
   Plandaten sind optional und bekommen in `normalizePlanData` (`client/src/util.ts`) einen Standardwert.
 - Das Original-PDF eines Plans wird nie verändert. Einzeichnungen, Abdeckungen und Ebenen liegen getrennt
   in den Plandaten.
+- Symbol-Bibliothek, Gruppen und Ordnerstruktur: Der Administrator ändert den Standard für alle (ohne Kennzeichnung), andere
+  Benutzer nur für sich selbst (Tabelle `user_overrides`, orange markiert). Persönliche Namen nie in gemeinsame Daten speichern
+  (`groupKey`, `folderStored`).
 - Bedienung muss mit Maus **und** Finger/Stift funktionieren (iPad, Safari).
 
 ## Aufbau

@@ -1,12 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { api } from '../api';
 import type { Article, Template, TradeGroup } from '../types';
-import { CATEGORIES, LIBRARY_SYMBOLS, LIB_ORIGINAL, getLibOverrides, getSymbol, isStammCategory, originalPrims, type LibOverride, type LibOverrides, type SymbolDef } from '../symbols';
-import { saveLibrary, saveSymbolDrawing } from '../libraryApi';
+import { CATEGORIES, LIBRARY_SYMBOLS, LIB_ORIGINAL, baseSymbol, folderShown, folderStored, getLibOverrides, getLibOwn, getLibStd, getSymbol, isOwnChanged, isStammCategory, originalPrims, type LibOverride, type LibOverrides, type SymbolDef } from '../symbols';
+import { editableLibrary, saveLibrary, saveSymbolDrawing } from '../libraryApi';
 import SymbolEditor from '../components/SymbolEditor';
 import SymbolPreview from '../components/SymbolPreview';
 import { articlesToCsv, csvToArticles, decodeCsv, type ParsedArticles } from '../csv';
-import { downloadBlob } from '../util';
+import { downloadBlob, findGroup, groupKey } from '../util';
 import { rotatePrims, samePrims } from '../symbolEdit';
 
 const EMPTY: Omit<Article, 'id' | 'deleted'> = {
@@ -44,20 +44,20 @@ async function rotatePng(src: string, step: 90 | -90): Promise<string> {
   return c.toDataURL('image/png');
 }
 
-export default function MasterData({ articles, templates, groups, reload, isAdmin = false }: {
+export default function MasterData({ articles: stored, templates, groups, reload, isAdmin = false }: {
   articles: Article[]; templates: Template[]; groups: TradeGroup[]; reload: () => void; /** darf mitgelieferte Symbole löschen */ isAdmin?: boolean;
 }) {
+  // Ordner so anzeigen, wie sie bei diesem Benutzer heißen (gespeichert wird immer der Name im Standard)
+  const articles = stored.map((a) => ({ ...a, category: folderShown(a.category) }));
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState<(Omit<Article, 'id' | 'deleted'> & { id?: number }) | null>(null);
   const [imp, setImp] = useState<{ parsed: ParsedArticles; dry: any; fileName: string } | null>(null);
   const [busy, setBusy] = useState(false);
   // Symbol-Editor: welches Symbol (Bibliothek „sd1“ … oder eigenes „art_12“)
   const [drawId, setDrawId] = useState<string | null>(null);
-  const list = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    return articles.filter((a) => !a.deleted && (!s || `${a.name} ${a.category} ${a.manufacturer} ${a.articleNo}`.toLowerCase().includes(s)));
-  }, [articles, q]);
-  const cats = useMemo(() => Array.from(new Set(articles.map((a) => a.category).filter(Boolean))).sort(), [articles]);
+  const needle = q.trim().toLowerCase();
+  const list = articles.filter((a) => !a.deleted && (!needle || `${a.name} ${a.category} ${a.manufacturer} ${a.articleNo}`.toLowerCase().includes(needle)));
+  const cats = Array.from(new Set(articles.map((a) => a.category).filter(Boolean))).sort();
   // vorhandene Ordner der Symbol-Bibliothek (dorthin lassen sich eigene Betriebsmittel einsortieren)
   const ov = getLibOverrides();
   const libFolders = Array.from(new Set(LIBRARY_SYMBOLS.filter((s) => !ov[s.id]?.deleted).map((s) => s.category)));
@@ -67,7 +67,7 @@ export default function MasterData({ articles, templates, groups, reload, isAdmi
   const moveArticle = async (id: number, folder: string) => {
     const a = articles.find((x) => x.id === id);
     if (!a || a.category === folder) return;
-    try { await api.put(`/api/articles/${id}`, { category: folder }); reload(); } catch (e: any) { alert(e.message); }
+    try { await api.put(`/api/articles/${id}`, { category: folderStored(folder) }); reload(); } catch (e: any) { alert(e.message); }
   };
   const [dragArt, setDragArt] = useState<number | null>(null);
 
@@ -75,7 +75,8 @@ export default function MasterData({ articles, templates, groups, reload, isAdmi
     if (!edit) return;
     setBusy(true);
     try {
-      if (edit.id) await api.put(`/api/articles/${edit.id}`, edit); else await api.post('/api/articles', edit);
+      const body = { ...edit, category: folderStored(edit.category) };
+      if (edit.id) await api.put(`/api/articles/${edit.id}`, body); else await api.post('/api/articles', body);
       setEdit(null);
       reload();
     } catch (e: any) { alert(e.message); } finally { setBusy(false); }
@@ -91,7 +92,7 @@ export default function MasterData({ articles, templates, groups, reload, isAdmi
     if (!confirm(`„${a.name}“ aus den Stammdaten entfernen?\nBereits gesetzte Symbole bleiben in den Plänen erhalten und werden weiter gezählt.`)) return;
     try { await api.del(`/api/articles/${a.id}`); reload(); } catch (e: any) { alert(e.message); }
   };
-  const exportCsv = () => downloadBlob(new Blob([articlesToCsv(articles)], { type: 'text/csv;charset=utf-8' }), `Stammdaten Betriebsmittel ${new Date().toLocaleDateString('de-DE')}.csv`);
+  const exportCsv = () => downloadBlob(new Blob([articlesToCsv(stored)], { type: 'text/csv;charset=utf-8' }), `Stammdaten Betriebsmittel ${new Date().toLocaleDateString('de-DE')}.csv`);
   const pickCsv = async (f: File) => {
     const parsed = csvToArticles(decodeCsv(await f.arrayBuffer()));
     if (!parsed.rows.length) { alert(parsed.warnings.join('\n') || 'Keine Daten gefunden.'); return; }
@@ -120,7 +121,7 @@ export default function MasterData({ articles, templates, groups, reload, isAdmi
         Im Plan erscheinen sie links unter „Stammdaten“ – oder in einem <b>vorhandenen Ordner</b> der Symbol-Bibliothek: dazu rechts in der Spalte
         „Ordner“ einen Ordner wählen oder die Zeile mit <b>⠿</b> unten auf einen Ordner der Symbol-Bibliothek ziehen.</p>
       <div className="row wrap">
-        <button className="primary" onClick={() => setEdit({ ...EMPTY, groupName: groups[0]?.name || '' })}>+ Neues Betriebsmittel</button>
+        <button className="primary" onClick={() => setEdit({ ...EMPTY, groupName: groupKey(groups[0]) })}>+ Neues Betriebsmittel</button>
         <button onClick={exportCsv} disabled={!list.length}>CSV exportieren</button>
         <label className="button">CSV importieren …
           <input type="file" accept=".csv,text/csv" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) pickCsv(f); }} />
@@ -138,7 +139,7 @@ export default function MasterData({ articles, templates, groups, reload, isAdmi
                 <span className="drag-handle" draggable title="Ziehen: auf einen Ordner der Symbol-Bibliothek (unten) fallen lassen"
                   onDragStart={(e) => { e.dataTransfer.setData('text/x-article', String(a.id)); e.dataTransfer.effectAllowed = 'move'; setDragArt(a.id); }}
                   onDragEnd={() => setDragArt(null)}>⠿</span>
-                <SymbolPreview sym={getSymbol(`art_${a.id}`)} color={groups.find((g) => g.name === a.groupName)?.color || '#222'} size={28} />
+                <SymbolPreview sym={getSymbol(`art_${a.id}`)} color={findGroup(groups, a.groupName)?.color || '#222'} size={28} />
               </td>
               <td>{a.name}{a.countDefault > 1 && <small className="muted"> ({a.countDefault}-fach)</small>}</td>
               <td>
@@ -154,7 +155,7 @@ export default function MasterData({ articles, templates, groups, reload, isAdmi
                   </optgroup>
                 </select>
               </td>
-              <td>{a.groupName}</td>
+              <td>{findGroup(groups, a.groupName)?.name || a.groupName}</td>
               <td>{a.manufacturer}</td>
               <td>{a.articleNo}</td>
               <td className="num">{fmtEuro(a.price)}{a.price != null && a.unit !== 'Stk' ? ` / ${a.unit}` : ''}</td>
@@ -207,7 +208,7 @@ export default function MasterData({ articles, templates, groups, reload, isAdmi
 
       {drawId && (
         <SymbolEditor symbolId={drawId} onClose={() => setDrawId(null)} onSaved={reload}
-          color={groups.find((g) => g.name === getSymbol(drawId).defaultGroup)?.color || '#1e63c8'} />
+          color={findGroup(groups, getSymbol(drawId).defaultGroup)?.color || '#1e63c8'} />
       )}
 
       {imp && (
@@ -267,6 +268,9 @@ function LibraryManager({ groups, reload, onCopy, onDraw, isAdmin, articles, dra
   // immer der aktuelle Stand (auch nach Änderungen im Symbol-Editor)
   const [, setTick] = useState(0);
   const ov = getLibOverrides();
+  // Administrator: ändert für alle, ohne Kennzeichnung. Andere Benutzer: nur für sich, Geändertes ist markiert.
+  const personal = getLibOwn() !== null;
+  const layer = editableLibrary();
   const [q, setQ] = useState('');
   const [onlyHidden, setOnlyHidden] = useState(false);
   /** Papierkorb: gelöschte Symbole anzeigen (nur Administrator) */
@@ -284,14 +288,15 @@ function LibraryManager({ groups, reload, onCopy, onDraw, isAdmin, articles, dra
     try { await p; setMsg('✓ Gespeichert'); reload(); } catch (e: any) { setMsg('⚠ ' + e.message); }
     setTick((t) => t + 1);
   };
-  /** Änderung an einem oder mehreren Symbolen; Werte gleich dem Original werden entfernt */
+  /** Änderung an einem oder mehreren Symbolen; Werte gleich dem Standard (Administrator: wie geliefert) werden entfernt */
   const patch = (ids: string[], p: LibOverride) => {
-    const next = { ...ov };
+    const next = { ...layer };
     for (const id of ids) {
-      const orig = LIB_ORIGINAL.find((s) => s.id === id);
-      if (!orig) continue;
+      const lib = LIB_ORIGINAL.find((s) => s.id === id);
+      if (!lib) continue;
+      const orig = baseSymbol(lib);
       const o: LibOverride = { ...(next[id] || {}), ...p };
-      if (!o.hidden) delete o.hidden;
+      if (!!o.hidden === (personal && !!getLibStd()[id]?.hidden)) delete o.hidden;
       if (!o.deleted) delete o.deleted;
       if (!o.name || o.name === orig.name) delete o.name;
       if (!o.category || o.category === orig.category) delete o.category;
@@ -310,7 +315,7 @@ function LibraryManager({ groups, reload, onCopy, onDraw, isAdmin, articles, dra
   const allCats = Array.from(new Set(LIB_ORIGINAL.filter((x) => !isDel(x.id)).map((x) => eff(x).category))).sort((a, b) => a.localeCompare(b, 'de'));
   const hiddenCount = LIB_ORIGINAL.filter((x) => ov[x.id]?.hidden && !isDel(x.id)).length;
   const deletedCount = LIB_ORIGINAL.filter((x) => isDel(x.id)).length;
-  const changed = Object.keys(ov).filter((id) => !isDel(id)).length;
+  const changed = Object.keys(layer).filter((id) => !isDel(id)).length;
   /** Löschen (nur Administrator): Symbol verschwindet aus der Auswahl und aus dieser Liste; gesetzte Symbole bleiben in den Plänen */
   const remove = (ids: string[], what: string) => {
     if (!confirm(`${what} löschen?\n\nDas Symbol verschwindet aus der Auswahl im Plan und aus dieser Liste.\nBereits gesetzte Betriebsmittel bleiben in den Plänen und werden weiter gezählt.\nWiederherstellen geht über „🗑 Gelöschte“.`)) return;
@@ -324,7 +329,7 @@ function LibraryManager({ groups, reload, onCopy, onDraw, isAdmin, articles, dra
     try { await saveSymbolDrawing(id, samePrims(next, originalPrims(id)) ? null : next); setMsg('✓ Gespeichert'); setTick((t) => t + 1); reload(); }
     catch (e: any) { setMsg('⚠ ' + e.message); }
   };
-  const colorOf = (g: string) => groups.find((x) => x.name === g)?.color || '#222';
+  const colorOf = (g: string) => findGroup(groups, g)?.color || '#222';
   const toggle = (c: string) => { const n = new Set(open); n.has(c) ? n.delete(c) : n.add(c); setOpen(n); };
 
   return (
@@ -336,6 +341,9 @@ function LibraryManager({ groups, reload, onCopy, onDraw, isAdmin, articles, dra
         und Stück je Symbol lassen sich ändern. <b>Neue Betriebsmittel</b> legst du oben unter „+ Neues Betriebsmittel“ an –
         oder hier mit „Kopie“ ein vorhandenes Symbol als Vorlage nehmen.
       </p>
+      {personal
+        ? <p className="hint own-hint">Deine Änderungen hier gelten <b>nur für dich</b> und sind orange markiert. Mit <b>↺</b> gilt wieder der Standard. Für alle ändert der Administrator.</p>
+        : <p className="hint">Als Administrator änderst du den <b>Standard für alle Benutzer</b>.</p>}
       <div className="row wrap">
         <input className="search" placeholder="Symbol suchen …" value={q} onChange={(e) => setQ(e.target.value)} />
         {!showDeleted && <label className="check small"><input type="checkbox" checked={onlyHidden} onChange={(e) => setOnlyHidden(e.target.checked)} /> nur ausgeblendete ({hiddenCount})</label>}
@@ -346,10 +354,13 @@ function LibraryManager({ groups, reload, onCopy, onDraw, isAdmin, articles, dra
         )}
         <div className="spacer" />
         <span className="muted">{msg}</span>
-        {changed > 0 && !showDeleted && <button className="small" onClick={() => {
-          if (!confirm('Alle Änderungen an der Symbol-Bibliothek zurücksetzen (alles wieder wie geliefert)?\nGelöschte Symbole bleiben gelöscht.')) return;
+        {personal && changed > 0 && <button className="small" onClick={() => {
+          if (confirm(`Deine ${changed} Änderungen an Symbolen verwerfen? Danach gilt wieder der Standard vom Administrator.`)) save({});
+        }}>↺ Meine Änderungen verwerfen ({changed})</button>}
+        {!personal && changed > 0 && !showDeleted && <button className="small" title="Bibliothek für alle wieder so, wie sie ursprünglich geliefert wurde" onClick={() => {
+          if (!confirm('Alle Änderungen an der Symbol-Bibliothek zurücksetzen (für alle Benutzer, alles wieder wie geliefert)?\nGelöschte Symbole bleiben gelöscht.')) return;
           const keep: LibOverrides = {};
-          for (const id of Object.keys(ov)) if (ov[id]?.deleted) keep[id] = { deleted: true };
+          for (const id of Object.keys(layer)) if (layer[id]?.deleted) keep[id] = { deleted: true };
           save(keep);
         }}>Alles zurücksetzen</button>}
       </div>
@@ -389,16 +400,18 @@ function LibraryManager({ groups, reload, onCopy, onDraw, isAdmin, articles, dra
                 <input type="checkbox" checked={vis === list.length} ref={(el) => { if (el) el.indeterminate = vis > 0 && vis < list.length; }}
                   onChange={(e) => patch(ids, { hidden: !e.target.checked })} title="ganzen Ordner ein-/ausblenden" />
                 <button className="link" onClick={() => toggle(c)}>{expanded ? '▾' : '▸'} <b>{c}</b> <small className="muted">({vis}/{list.length} sichtbar{own.length ? ` + ${own.length} eigene` : ''})</small></button>
+                {ids.some(isOwnChanged) && <span className="tag-changed" title="Hier hast du etwas für dich geändert">geändert ({ids.filter(isOwnChanged).length})</span>}
                 {dropCat === c && <span className="drop-hint">Loslassen = hier einsortieren</span>}
                 <div className="spacer" />
                 <select value="" onChange={(e) => { if (e.target.value) patch(ids, { group: e.target.value }); }} title="Gruppe für alle Symbole dieses Ordners">
                   <option value="">Gruppe für alle …</option>
-                  {groups.map((g) => <option key={g.id} value={g.name}>{g.name}</option>)}
+                  {groups.map((g) => <option key={g.id} value={groupKey(g)}>{g.name}</option>)}
                 </select>
                 <button className="small" onClick={async () => {
                   const n = prompt(`Ordner „${c}“ umbenennen in:`, c)?.trim();
                   if (!n || n === c) return;
                   patch(ids, { category: n });
+                  if (personal) return; // eigene Betriebsmittel folgen bei diesem Benutzer von selbst (folderShown)
                   // eigene Betriebsmittel in diesem Ordner wandern mit
                   for (const a of own) { try { await api.put(`/api/articles/${a.id}`, { category: n }); } catch (e: any) { alert(e.message); break; } }
                   if (own.length) reload();
@@ -410,24 +423,27 @@ function LibraryManager({ groups, reload, onCopy, onDraw, isAdmin, articles, dra
                   <tbody>
                     {list.map(({ sym, e }) => {
                       const o = ov[sym.id];
+                      const mine = isOwnChanged(sym.id);
+                      const grp = findGroup(groups, e.group);
                       return (
-                        <tr key={sym.id} className={e.hidden ? 'lib-hidden' : ''}>
+                        <tr key={sym.id} className={`${e.hidden ? 'lib-hidden' : ''} ${mine ? 'lib-changed' : ''}`}>
                           <td><input type="checkbox" checked={!e.hidden} onChange={(ev) => patch([sym.id], { hidden: !ev.target.checked })} title="im Plan zur Auswahl anbieten" /></td>
                           <td><SymbolPreview sym={getSymbol(sym.id)} color={colorOf(e.group)} size={26} count={e.count} /></td>
-                          <td><input key={'n' + e.name} defaultValue={e.name} placeholder={sym.name} onBlur={(ev) => { if (ev.target.value.trim() !== e.name) patch([sym.id], { name: ev.target.value.trim() }); }} /></td>
+                          <td><input key={'n' + e.name} defaultValue={e.name} placeholder={baseSymbol(sym).name} onBlur={(ev) => { if (ev.target.value.trim() !== e.name) patch([sym.id], { name: ev.target.value.trim() }); }} /></td>
                           <td><input key={'c' + e.category} list="lib-cats" defaultValue={e.category} onBlur={(ev) => { if (ev.target.value.trim() && ev.target.value.trim() !== e.category) patch([sym.id], { category: ev.target.value.trim() }); }} title="Ordner (Kategorie in der Symbolliste)" /></td>
                           <td>
-                            <select value={e.group} onChange={(ev) => patch([sym.id], { group: ev.target.value })} title="Gruppe (Farbe/Gewerk) beim Einfügen">
-                              {!groups.some((g) => g.name === e.group) && <option value={e.group}>{e.group || '(keine)'}</option>}
-                              {groups.map((g) => <option key={g.id} value={g.name}>{g.name}</option>)}
+                            <select value={grp ? groupKey(grp) : e.group} onChange={(ev) => patch([sym.id], { group: ev.target.value })} title="Gruppe (Farbe/Gewerk) beim Einfügen">
+                              {!grp && <option value={e.group}>{e.group || '(keine)'}</option>}
+                              {groups.map((g) => <option key={g.id} value={groupKey(g)}>{g.name}</option>)}
                             </select>
                           </td>
                           <td><input type="number" min={1} max={99} className="lib-count" value={e.count} onChange={(ev) => patch([sym.id], { count: Math.max(1, Math.min(99, Number(ev.target.value) || 1)) })} title="Stück je Symbol (z. B. 2 bei 2-fach)" /></td>
                           <td className="nowrap">
-                            <button className="small" onClick={() => turnLib(sym.id)} title="Symbol um 90° im Uhrzeigersinn drehen (gilt auch in allen Plänen)">⟳</button>
-                            <button className={`small ${o?.prims ? 'on' : ''}`} onClick={() => onDraw(sym.id)} title={o?.prims ? 'Zeichnung bearbeiten (geändert)' : 'Zeichnung bearbeiten – z. B. einen Strich wegnehmen oder drehen'}>✎</button>
+                            <button className="small" onClick={() => turnLib(sym.id)} title={`Symbol um 90° im Uhrzeigersinn drehen (gilt auch in allen Plänen${personal ? ', nur für dich' : ''})`}>⟳</button>
+                            <button className={`small ${mine && layer[sym.id]?.prims ? 'on' : ''}`} onClick={() => onDraw(sym.id)} title="Zeichnung bearbeiten – z. B. einen Strich wegnehmen oder drehen">✎</button>
                             <button className="small" onClick={() => onCopy(sym, { ...o, name: e.name, group: e.group, count: e.count })} title="Als eigenes Betriebsmittel (Stammdaten) mit Hersteller/Art.-Nr./Preis anlegen">Kopie</button>
-                            {o && <button className="small" onClick={() => { const next = { ...ov }; delete next[sym.id]; save(next); }} title="wie geliefert">↺</button>}
+                            {mine && <button className="small" onClick={() => { const next = { ...layer }; delete next[sym.id]; save(next); }} title="Meine Änderung verwerfen – wieder wie im Standard">↺</button>}
+                            {mine && <span className="tag-changed">von dir geändert</span>}
                             {isAdmin && <button className="small danger" onClick={() => remove([sym.id], `„${e.name}“`)} title="Symbol löschen (nur Administrator)">🗑</button>}
                           </td>
                         </tr>
@@ -439,7 +455,7 @@ function LibraryManager({ groups, reload, onCopy, onDraw, isAdmin, articles, dra
                         <td></td>
                         <td><SymbolPreview sym={getSymbol(`art_${a.id}`)} color={colorOf(a.groupName)} size={26} /></td>
                         <td colSpan={2}>{a.name} <small className="tag-own">eigenes Betriebsmittel</small></td>
-                        <td className="muted">{a.groupName}</td>
+                        <td className="muted">{findGroup(groups, a.groupName)?.name || a.groupName}</td>
                         <td className="muted">{a.countDefault > 1 ? `${a.countDefault}×` : ''}</td>
                         <td className="nowrap">
                           <button className="small" onClick={() => onEditArticle(a)}>Bearbeiten</button>
@@ -472,7 +488,8 @@ function ArticleForm({ a, setA, groups, cats }: {
   const [symQ, setSymQ] = useState('');
   const libCats = CATEGORIES.filter((c) => !isStammCategory(c));
   const symList = LIBRARY_SYMBOLS.filter((s) => !getLibOverrides()[s.id]?.deleted).filter((s) => !symQ.trim() || `${s.name} ${s.category}`.toLowerCase().includes(symQ.trim().toLowerCase()));
-  const color = groups.find((g) => g.name === a.groupName)?.color || '#222';
+  const color = findGroup(groups, a.groupName)?.color || '#222';
+  const grp = findGroup(groups, a.groupName);
   const rot = a.rotation || 0;
   const base = getSymbol(a.symbolId);
   const preview = a.image ? { id: '', name: '', category: '', prims: [{ img: a.image, x: -18, y: -18, w: 36, h: 36 }] } : { ...base, prims: rotatePrims(base.prims, rot) };
@@ -504,9 +521,10 @@ function ArticleForm({ a, setA, groups, cats }: {
       </div>
       <div className="two">
         <label>Standardgruppe
-          <select value={a.groupName} onChange={(e) => set('groupName', e.target.value)}>
+          <select value={grp ? groupKey(grp) : a.groupName} onChange={(e) => set('groupName', e.target.value)}>
             <option value="">(automatisch)</option>
-            {groups.map((g) => <option key={g.id} value={g.name}>{g.name}</option>)}
+            {a.groupName && !grp && <option value={a.groupName}>{a.groupName}</option>}
+            {groups.map((g) => <option key={g.id} value={groupKey(g)}>{g.name}</option>)}
           </select>
         </label>
         <label>Bemerkung<input value={a.note} onChange={(e) => set('note', e.target.value)} /></label>

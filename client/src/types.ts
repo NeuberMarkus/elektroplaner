@@ -14,6 +14,11 @@ export interface TradeGroup {
   /** Füllfarbe für gefüllte Symbolflächen ('' = wie Linienfarbe), z. B. Beleuchtung gelb */
   fill?: string;
   sort: number;
+  /** frühere Namen */
+  aliases?: string[];
+  /** vom angemeldeten Benutzer für sich geändert; std = Standard vom Administrator */
+  own?: boolean;
+  std?: { name: string; color: string; fill: string };
 }
 
 /** Wer hat das Element angelegt, und ist es von einem Monteur geändert (noch zu prüfen)? */
@@ -44,6 +49,8 @@ export interface DeviceItem {
   meta: ItemMeta;
   /** gesetzt mit mittig gezeichneten Symbolen (ältere Betriebsmittel werden beim Laden einmal nachgerückt) */
   centered?: boolean;
+  /** gesetzt, seit die Dosen-Symbole richtig herum gezeichnet werden (ältere werden beim Laden einmal nachgedreht) */
+  upright?: boolean;
 }
 
 export interface TextItem {

@@ -197,6 +197,36 @@ export function rotatePrims(prims: SymbolPrim[], deg: number): SymbolPrim[] {
   });
 }
 
+/**
+ * Texte einer um 180° gedrehten Zeichnung wieder lesbar anordnen: Dicht übereinander stehende Texte („D“ über „2“) werden als
+ * Block um ihre gemeinsame Mitte gedreht, einzelne bleiben an ihrer Stelle. Zweimal angewendet = wieder wie vorher.
+ */
+const uprightCache = new WeakMap<SymbolPrim[], SymbolPrim[]>();
+export function uprightTexts(prims: SymbolPrim[]): SymbolPrim[] {
+  const known = uprightCache.get(prims);
+  if (known) return known;
+  type T = { text: string; x: number; y: number; size: number };
+  const texts = prims.filter((p): p is T => 'text' in p);
+  const block = new Map<T, T[]>();
+  for (const t of texts) {
+    const near = new Set<T[]>();
+    for (const o of block.keys()) if (Math.abs(o.x - t.x) < 4 && Math.abs(o.y - t.y) <= 1.3 * Math.max(o.size, t.size)) near.add(block.get(o)!);
+    const all = [t, ...[...near].flat()];
+    for (const m of all) block.set(m, all);
+  }
+  const out = prims.map((p) => {
+    if (!('text' in p)) return p;
+    const b = block.get(p)!;
+    if (b.length < 2) return p;
+    const xs = b.map((t) => t.x), ys = b.map((t) => t.y);
+    return { ...p, x: Math.min(...xs) + Math.max(...xs) - p.x, y: Math.min(...ys) + Math.max(...ys) - p.y };
+  });
+  uprightCache.set(prims, out);
+  return out;
+}
+/** Steht das Symbol mit dieser Drehung auf dem Kopf? Dann werden seine Texte umgedreht gezeichnet, damit man sie lesen kann. */
+export const textsUpsideDown = (deg: number) => { const a = (((deg || 0) % 360) + 360) % 360; return a > 90.01 && a < 269.99; };
+
 /** Kreis als Pfad */
 export const circlePath = (cx: number, cy: number, r: number) =>
   `M ${f3(cx - r)} ${f3(cy)} A ${f3(r)} ${f3(r)} 0 1 0 ${f3(cx + r)} ${f3(cy)} A ${f3(r)} ${f3(r)} 0 1 0 ${f3(cx - r)} ${f3(cy)}`;

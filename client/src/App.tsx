@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
 import type { Article, Template, TradeGroup, User } from './types';
-import { markLibraryReady, registerArticles, registerLibrary } from './symbols';
+import { markLibraryReady, registerArticles, registerLibrary, setSymbolTurn } from './symbols';
 import { can, ROLE_LABELS } from './util';
 import Login from './pages/Login';
 import Projects from './pages/Projects';
@@ -33,7 +33,7 @@ export default function App() {
   const [err, setErr] = useState('');
 
   const loadStatus = useCallback(async () => {
-    try { setStatus(await api.get('/api/auth/status')); setErr(''); } catch (e: any) { setErr(e.message); }
+    try { const s = await api.get('/api/auth/status'); setSymbolTurn(s.symbolTurn); setStatus(s); setErr(''); } catch (e: any) { setErr(e.message); }
   }, []);
   const reloadGroups = useCallback(async () => {
     try { setGroups(await api.get('/api/groups')); } catch { /* ignore */ }
@@ -43,8 +43,8 @@ export default function App() {
   const [templates, setTemplates] = useState<Template[]>([]);
   const reloadMaster = useCallback(async () => {
     try {
-      const [a, t, lib] = await Promise.all([api.get('/api/articles'), api.get('/api/templates'), api.get('/api/library').catch(() => ({}))]);
-      registerLibrary(lib);
+      const [a, t, lib, own] = await Promise.all([api.get('/api/articles'), api.get('/api/templates'), api.get('/api/library'), api.get('/api/library/own')]);
+      registerLibrary(lib, own.own);
       registerArticles(a);
       setArticles(a);
       setTemplates(t);

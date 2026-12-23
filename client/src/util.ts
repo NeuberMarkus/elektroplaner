@@ -1,5 +1,5 @@
-import type { DeviceItem, Item, PlanData, Role, User } from './types';
-import { SYMBOL_BASE, SYMBOL_SHIFT } from './symbols';
+import type { DeviceItem, Item, PlanData, Role, TradeGroup, User } from './types';
+import { SYMBOL_BASE, SYMBOL_SHIFT, SYMBOL_TURN } from './symbols';
 
 export const ROLE_LABELS: Record<Role, string> = {
   admin: 'Inhaber / Admin',
@@ -16,6 +16,16 @@ const PERMS: Record<Role, string[]> = {
 };
 
 export const can = (u: User | null | undefined, perm: string) => !!u && (PERMS[u.role] || []).includes(perm);
+
+/** Gruppe nach Namen suchen – auch wenn sie inzwischen umbenannt wurde (früherer Name oder Name im Standard) */
+export function findGroup(groups: TradeGroup[], name?: string | null): TradeGroup | undefined {
+  const n = (name || '').trim().toLowerCase();
+  if (!n) return undefined;
+  const is = (x?: string) => (x || '').trim().toLowerCase() === n;
+  return groups.find((g) => is(g.std?.name || g.name)) || groups.find((g) => is(g.name)) || groups.find((g) => (g.aliases || []).some(is));
+}
+/** Name, unter dem eine Gruppe gespeichert wird (für alle gleich, auch wenn der Benutzer sie für sich umbenannt hat) */
+export const groupKey = (g?: TradeGroup) => g?.std?.name || g?.name || '';
 
 export const ROOM_COLOR = '#7b4fc9';
 
@@ -71,10 +81,20 @@ function recenterOldDevices(items: Item[], symbolScale: number): Item[] {
   });
 }
 
-/** neue Betriebsmittel kennzeichnen (sind schon mittig gezeichnet) */
+/**
+ * Einige Dosen-Symbole standen auf dem Kopf und werden seit 12/2026 richtig herum gezeichnet.
+ * Schon gesetzte (ohne „upright“) einmal um 180° nachdrehen – dann sehen sie im Plan genauso aus wie vorher.
+ */
+function turnOldDevices(items: Item[]): Item[] {
+  if (!items.some((it) => it.kind === 'device' && !it.upright)) return items;
+  return items.map((it) => (it.kind !== 'device' || it.upright ? it
+    : { ...it, rotation: SYMBOL_TURN.has(it.symbolId) ? ((it.rotation || 0) + 180) % 360 : it.rotation, upright: true }));
+}
+
+/** neue Betriebsmittel kennzeichnen (sind schon mittig und richtig herum gezeichnet) */
 export function markCentered(items: Item[]): Item[] {
-  if (!items.some((it) => it.kind === 'device' && !it.centered)) return items;
-  return items.map((it) => (it.kind === 'device' && !it.centered ? { ...it, centered: true } : it));
+  if (!items.some((it) => it.kind === 'device' && !(it.centered && it.upright))) return items;
+  return items.map((it) => (it.kind === 'device' && !(it.centered && it.upright) ? { ...it, centered: true, upright: true } : it));
 }
 
 export function normalizePlanData(raw: any): PlanData {
@@ -86,7 +106,7 @@ export function normalizePlanData(raw: any): PlanData {
   const items: Item[] = Array.isArray(d.items) ? d.items.map(fixItem) : [];
   return {
     v: 1,
-    items: recenterOldDevices(items, Number(d.meta?.symbolScale) || 1),
+    items: recenterOldDevices(turnOldDevices(items), Number(d.meta?.symbolScale) || 1),
     layers: { background: L('background', true), images: L('images'), rooms: L('rooms'), bau: L('bau'), devices: L('devices'), texts: L('texts'), lines: L('lines') },
     meta: {
       massstab: d.meta?.massstab ?? '',

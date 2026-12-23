@@ -219,8 +219,55 @@ export const CAD_GROUP_COLORS = [
   ['EMA', '#00ff00', ''],
 ];
 
+// Gruppen: frühere Namen (Zeile je Name) – nach dem Umbenennen finden Symbole, Stammdaten und Vorlagen ihre Gruppe weiter
+if (!db.prepare('PRAGMA table_info(trade_groups)').all().some((c) => c.name === 'aliases')) {
+  db.exec("ALTER TABLE trade_groups ADD COLUMN aliases TEXT NOT NULL DEFAULT ''");
+}
+// Persönliche Änderungen eines Benutzers (nur für ihn): kind = 'library' | 'groups' | 'folders', value = JSON
+db.exec(`CREATE TABLE IF NOT EXISTS user_overrides (
+  user_id INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  value TEXT NOT NULL,
+  PRIMARY KEY (user_id, kind)
+)`);
+
 // Standard-Gruppen beim ersten Start (gleich in den Farben der CAD-Legende)
 if (db.prepare('SELECT COUNT(*) AS n FROM trade_groups').get().n === 0) {
   const ins = db.prepare('INSERT INTO trade_groups (name, color, fill, sort) VALUES (?, ?, ?, ?)');
   CAD_GROUP_COLORS.forEach(([n, c, f], i) => ins.run(n, c, f, i));
+}
+
+// ---------------------------------------------------------------- Dosen richtig herum (einmalig)
+// Diese CAD-Symbole standen auf dem Kopf (Anschluss unten) und werden jetzt mit dem Anschluss nach oben geliefert
+// (gleiche Liste wie UPSIDE_DOWN in client/src/symbols.ts). Damit bereits Gesetztes genauso aussieht wie vorher, merkt sich
+// 'symbolTurn', welche Symbole in älteren Plänen um 180° nachgedreht werden (macht der Editor beim Laden, siehe util.ts).
+export const TURNED_SYMBOLS = [
+  'cad_ins_std_cee_leg', 'cad_ins_std_leg', 'cad_ins_std_x_leg', 'cad_ins_std_sb_leg', 'cad_ins_std_sb_x_leg', 'cad_ins_std_d_leg',
+  'cad_ins_std_l_leg', 'cad_ins_std_l_x_leg', 'cad_ins_std_d_x_leg', 'cad_iuk_d_leg', 'cad_iuk_d_x_leg', 'cad_a_c20aaf23e',
+  'cad_a_c99557cf0', 'cad_tva_d_leg', 'cad_tva_d_v_leg',
+];
+if (!db.prepare("SELECT 1 FROM settings WHERE key = 'symbolTurn'").get()) {
+  let lib = {};
+  try { lib = JSON.parse(db.prepare("SELECT value FROM settings WHERE key = 'library'").get()?.value || '{}') || {}; } catch { lib = {}; }
+  // schon selbst geänderte Zeichnungen bleiben, wie sie sind
+  const turn = TURNED_SYMBOLS.filter((id) => !lib[id]?.prims);
+  const half = (r) => ((Number(r) || 0) + 180) % 360;
+  db.exec('BEGIN');
+  try {
+    // eigene Betriebsmittel mit so einem Symbol: ungedrehte stehen jetzt auch richtig, selbst gedrehte bleiben, wie sie sind
+    for (const a of db.prepare("SELECT id, symbol_id, rotation FROM articles WHERE image = ''").all()) {
+      if (!turn.includes(a.symbol_id) || lib[`art_${a.id}`]?.prims) continue;
+      if (a.rotation) db.prepare('UPDATE articles SET rotation = ? WHERE id = ?').run(half(a.rotation), a.id);
+      else turn.push(`art_${a.id}`);
+    }
+    // Vorlagen: Anordnung sieht aus wie vorher
+    for (const t of db.prepare('SELECT id, items FROM templates').all()) {
+      let items;
+      try { items = JSON.parse(t.items); } catch { continue; }
+      if (!Array.isArray(items) || !items.some((i) => turn.includes(i.symbolId))) continue;
+      db.prepare('UPDATE templates SET items = ? WHERE id = ?').run(JSON.stringify(items.map((i) => (turn.includes(i.symbolId) ? { ...i, rotation: half(i.rotation) } : i))), t.id);
+    }
+    db.prepare("INSERT INTO settings (key, value) VALUES ('symbolTurn', ?)").run(JSON.stringify(turn));
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
 }

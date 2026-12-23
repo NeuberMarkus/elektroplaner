@@ -3,7 +3,7 @@
 // "Oben" (negative y-Richtung) ist die Wand-/Anschlussseite.
 import Konva from 'konva';
 import { CAD_SYMBOLS } from './symbols-cad';
-import { rotatePrims, translatePrim } from './symbolEdit';
+import { rotatePrims, translatePrim, uprightTexts } from './symbolEdit';
 import type { Article } from './types';
 
 export type SymbolPrim =
@@ -200,6 +200,9 @@ const CAD_ORDER = ['Installationen', 'Beleuchtung', 'Sicherheitsbeleuchtung', 'D
 // Sicherheitsbeleuchtung liegt in der CAD-Legende bei der Beleuchtung – hier als eigener Ordner (samt Notleuchte)
 const isSafetyLight = (id: string) => /^cad_bef_/.test(id) || id === 'notl';
 for (const s of [...CAD_SYMBOLS, ...BASE_SYMBOLS]) if (isSafetyLight(s.id)) s.category = 'CAD · Sicherheitsbeleuchtung';
+// In der CAD-Legende heißen je zwei BMA-Symbole intern gleich (Signalgeber und Meldersockel). Bisher galt immer das letzte –
+// das behält seine Kennung (steht so in den Plänen), das erste bekommt eine eigene.
+CAD_SYMBOLS.forEach((s, i) => { if (CAD_SYMBOLS.some((x, j) => j > i && x.id === s.id)) s.id += '_1'; });
 const cadRank = (c: string) => { const i = CAD_ORDER.indexOf(c.replace('CAD · ', '')); return i < 0 ? 99 : i; };
 const cadSorted = CAD_SYMBOLS.map((s, i) => ({ s, i })).sort((a, b) => cadRank(a.s.category) - cadRank(b.s.category) || a.i - b.i).map((x) => x.s);
 const nbCount = BASE_SYMBOLS.filter((s) => s.category === NB).length;
@@ -211,6 +214,18 @@ for (const s of SYMBOLS) {
   if (isSafetyLight(s.id)) s.defaultGroup = 'Sicherheitsbeleuchtung';
   else if ((s.category === 'CAD · Beleuchtung' && !/^cad_bel_aus_/.test(s.id)) || s.category === 'Leuchten' || s.id === 'nb_strahler' || s.id === 'nb_voute') s.defaultGroup = 'Beleuchtung';
 }
+// Diese Dosen stehen in der CAD-Legende mit dem Anschluss nach unten – hier wie die Neuber-Symbole: Anschluss oben (Wandseite).
+// Gleiche Liste wie TURNED_SYMBOLS in server/db.js; bereits Gesetztes wird beim Laden nachgedreht (util.ts).
+const UPSIDE_DOWN = new Set([
+  'cad_ins_std_cee_leg', 'cad_ins_std_leg', 'cad_ins_std_x_leg', 'cad_ins_std_sb_leg', 'cad_ins_std_sb_x_leg', 'cad_ins_std_d_leg',
+  'cad_ins_std_l_leg', 'cad_ins_std_l_x_leg', 'cad_ins_std_d_x_leg', 'cad_iuk_d_leg', 'cad_iuk_d_x_leg', 'cad_a_c20aaf23e',
+  'cad_a_c99557cf0', 'cad_tva_d_leg', 'cad_tva_d_v_leg',
+]);
+for (const s of SYMBOLS) if (UPSIDE_DOWN.has(s.id)) s.prims = uprightTexts(rotatePrims(s.prims, 180));
+/** Symbol-IDs, die in älteren Plänen um 180° nachgedreht werden (kommt vom Server) */
+export const SYMBOL_TURN = new Set<string>();
+export const setSymbolTurn = (ids: string[] | undefined) => { SYMBOL_TURN.clear(); for (const id of ids || []) SYMBOL_TURN.add(id); };
+
 export const isCadCategory = (c: string) => c.startsWith('CAD · ');
 
 export const SYMBOL_MAP: Record<string, SymbolDef> = Object.fromEntries(SYMBOLS.map((s) => [s.id, s]));
@@ -245,23 +260,56 @@ export const LIBRARY_SYMBOLS: SymbolDef[] = [...LIB_ORIG];
  * Änderungen an der mitgelieferten Bibliothek (Verwaltung → Symbol-Bibliothek), je Symbol-ID:
  * hidden = ausgeblendet („weggestrichen“), name/category (Ordner)/group (Gruppe)/count (Stück je Symbol).
  */
+/** Der Administrator ändert für alle (Standard); Änderungen anderer Benutzer gelten nur für sie und liegen darüber. */
 export interface LibOverride { hidden?: boolean; /** gelöscht (nur Administrator) – erscheint auch in der Verwaltung nicht mehr */ deleted?: boolean; name?: string; category?: string; group?: string; count?: number; /** geänderte Zeichnung (Symbol-Editor) */ prims?: SymbolPrim[] }
 export type LibOverrides = Record<string, LibOverride>;
+/** wirksam = Standard + eigene Änderungen */
 let libOverrides: LibOverrides = {};
+let libStd: LibOverrides = {};
+/** eigene Änderungen; null = Administrator (ändert den Standard) */
+let libOwn: LibOverrides | null = null;
 let lastArticles: Article[] = [];
 
 /** Bibliotheks-Änderungen übernehmen (Symbolliste wird neu aufgebaut) */
-export function registerLibrary(o: LibOverrides) {
-  libOverrides = o && typeof o === 'object' ? o : {};
+export function registerLibrary(std: LibOverrides, own: LibOverrides | null) {
+  libStd = std && typeof std === 'object' ? std : {};
+  libOwn = own && typeof own === 'object' ? own : null;
+  libOverrides = { ...libStd };
+  for (const [id, o] of Object.entries(libOwn || {})) libOverrides[id] = { ...libStd[id], ...o };
   rebuild(lastArticles);
+}
+export const getLibStd = () => libStd;
+/** eigene Änderungen des Benutzers (null = Administrator) */
+export const getLibOwn = () => libOwn;
+/** hat der angemeldete Benutzer dieses Symbol für sich geändert? */
+export const isOwnChanged = (symbolId: string) => !!libOwn?.[symbolId];
+/** Symbol im Standard (für Benutzer: wie vom Administrator eingestellt; für den Administrator: wie geliefert) */
+export function baseSymbol(s: SymbolDef): SymbolDef {
+  const o = libOwn ? libStd[s.id] : undefined;
+  return o ? { ...s, name: o.name?.trim() || s.name, category: o.category?.trim() || s.category, defaultGroup: o.group || s.defaultGroup, defaultCount: o.count || s.defaultCount } : s;
+}
+const lc = (s?: string) => (s || '').trim().toLowerCase();
+/** Ordner aus den Stammdaten → so heißt er bei diesem Benutzer (er kann ihn für sich umbenannt haben) */
+export function folderShown(name: string): string {
+  if (!libOwn || !name.trim() || LIBRARY_SYMBOLS.some((s) => lc(s.category) === lc(name))) return name;
+  const s = LIB_ORIG.find((x) => !libStd[x.id]?.deleted && lc(baseSymbol(x).category) === lc(name));
+  return s ? SYMBOL_MAP[s.id].category : name;
+}
+/** Umkehrung: angezeigter Ordner → Name im Standard (so wird er in den Stammdaten gespeichert, die für alle gelten) */
+export function folderStored(name: string): string {
+  if (!libOwn || !name.trim() || LIB_ORIG.some((x) => lc(baseSymbol(x).category) === lc(name))) return name;
+  const s = LIB_ORIG.find((x) => !libStd[x.id]?.deleted && lc(SYMBOL_MAP[x.id].category) === lc(name));
+  return s ? baseSymbol(s).category : name;
 }
 let readyResolve: () => void = () => {};
 /** erfüllt, sobald Bibliothek und Stammdaten vom Server übernommen sind (für das Nachrücken alter Pläne) */
 export const libraryReady = new Promise<void>((r) => { readyResolve = r; });
 export const markLibraryReady = () => readyResolve();
 export const getLibOverrides = () => libOverrides;
-/** Zeichnung „wie geliefert“: Bibliothek im Original; eigenes Betriebsmittel = sein Bibliothekssymbol */
+/** Zeichnung „wie geliefert“: Bibliothek im Original; eigenes Betriebsmittel = sein Bibliothekssymbol (Benutzer: Standard vom Administrator) */
 export function originalPrims(symbolId: string): SymbolPrim[] {
+  const std = libOwn && libStd[symbolId]?.prims;
+  if (std && std.length) return centerPrims(std).prims;
   const lib = LIB_ORIG.find((s) => s.id === symbolId);
   if (lib) return centerPrims(lib.prims).prims;
   const m = /^art_(\d+)$/.exec(symbolId);
@@ -287,8 +335,10 @@ function rebuild(list: Article[]) {
   // Bibliothek mit Änderungen aus der Verwaltung – jede Zeichnung mittig auf dem Einfügepunkt
   const eff = LIB_ORIG.map((s) => {
     const o = libOverrides[s.id];
-    const own = o && Array.isArray(o.prims) && o.prims.length ? o.prims : s.prims;
-    const prims = centered(s.id, own);
+    // Verschiebung für ältere Pläne immer nach der Standard-Zeichnung (eigene Änderungen gibt es erst seit später)
+    let prims = centered(s.id, libStd[s.id]?.prims?.length ? libStd[s.id].prims! : s.prims);
+    const own = libOwn?.[s.id]?.prims;
+    if (own?.length) prims = centerPrims(own).prims;
     if (!o) return prims === s.prims ? s : { ...s, prims };
     return {
       ...s, name: o.name?.trim() || s.name, category: o.category?.trim() || s.category, defaultGroup: o.group || s.defaultGroup,
@@ -322,7 +372,7 @@ function rebuild(list: Article[]) {
     }
     if (a.image) delete SYMBOL_SHIFT[articleSymbolId(a.id)];
     // Ordner: heißt er wie ein Ordner der Bibliothek, kommt das Betriebsmittel dort hinein, sonst „Stammdaten · …“
-    const folder = libFolders.get((a.category || '').trim().toLowerCase());
+    const folder = libFolders.get(lc(folderShown(a.category || '')));
     const def: SymbolDef = {
       id: articleSymbolId(a.id), name: a.name, category: folder || STAMM_PREFIX + (a.category || 'Allgemein'), prims,
       defaultCount: a.countDefault > 1 ? a.countDefault : base?.defaultCount, defaultGroup: a.groupName || base?.defaultGroup,

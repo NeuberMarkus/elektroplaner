@@ -12,8 +12,8 @@ export default function Admin({ user, groups, reloadGroups, articles, templates,
     <div className="admin">
       <MasterData articles={articles} templates={templates} groups={groups} reload={reloadMaster} isAdmin={user.role === 'admin'} />
       <CompanySettings />
-      {can(user, 'projects') && <FolderStructureSettings />}
-      <GroupSettings groups={groups} reloadGroups={reloadGroups} />
+      {can(user, 'projects') && <FolderStructureSettings isAdmin={user.role === 'admin'} />}
+      <GroupSettings groups={groups} reloadGroups={reloadGroups} isAdmin={user.role === 'admin'} />
       {can(user, 'users') && <UserSettings me={user} />}
       <div className="version-info">Elektroplaner Version {__BUILD__.version} · Stand {new Date(__BUILD__.builtAt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}</div>
     </div>
@@ -53,11 +53,12 @@ function CompanySettings() {
 }
 
 /** Ordner je Baustelle (Kacheln im Baustellenordner), z. B. 11_Kabellisten … 20_Schadensmeldung */
-function FolderStructureSettings() {
-  const [list, setList] = useState<StructureEntry[] | null>(null);
+type StructureRow = StructureEntry & { /** von diesem Benutzer für sich geändert */ own?: boolean; std?: StructureEntry };
+function FolderStructureSettings({ isAdmin }: { isAdmin: boolean }) {
+  const [list, setList] = useState<StructureRow[] | null>(null);
   const [saved, setSaved] = useState<string>('');
   const [msg, setMsg] = useState('');
-  const load = () => api.get('/api/folder-structure').then((l: StructureEntry[]) => { setList(l); setSaved(JSON.stringify(l)); }).catch((e) => setMsg(e.message));
+  const load = () => api.get('/api/folder-structure').then((l: StructureRow[]) => { setList(l); setSaved(JSON.stringify(l)); }).catch((e) => setMsg(e.message));
   useEffect(() => { load(); }, []);
   if (!list) return <section className="card"><h3>Ordner je Baustelle</h3><p>{msg || 'Lade …'}</p></section>;
 
@@ -69,7 +70,11 @@ function FolderStructureSettings() {
     const l = [...list]; [l[i], l[j]] = [l[j], l[i]]; setList(l);
   };
   const save = async () => {
-    try { const l = await api.put('/api/folder-structure', list); setList(l); setSaved(JSON.stringify(l)); setMsg('Gespeichert.'); } catch (e: any) { setMsg(e.message); }
+    try { const l = await api.put('/api/folder-structure', list); setList(l); setSaved(JSON.stringify(l)); setMsg(isAdmin ? 'Gespeichert.' : 'Gespeichert – nur für dich.'); } catch (e: any) { setMsg(e.message); }
+  };
+  const reset = async () => {
+    if (!confirm('Deine Änderungen an den Ordnern verwerfen? Danach gilt wieder der Standard vom Administrator.')) return;
+    try { const l = await api.del('/api/folder-structure/own'); setList(l); setSaved(JSON.stringify(l)); setMsg('Wieder Standard.'); } catch (e: any) { setMsg(e.message); }
   };
 
   return (
@@ -77,25 +82,29 @@ function FolderStructureSettings() {
       <h3>Ordner je Baustelle</h3>
       <p className="hint">Diese Ordner bekommt jede Baustelle, im Baustellenordner erscheinen sie als <b>Kacheln</b> (Dateien darauf ziehen = ablegen).
         <b> Pflicht</b>: Kachel ist rot, solange nichts drin ist. <b>Foto</b>: Kachel bekommt den Kamera-Knopf.
-        Umbenennen hier benennt den Ordner in allen Baustellen mit um.</p>
+        {isAdmin && ' Umbenennen hier benennt den Ordner in allen Baustellen mit um.'}</p>
+      {!isAdmin && <p className="hint own-hint">Deine Änderungen hier gelten <b>nur für dich</b> und sind orange markiert. Ordner hinzufügen oder entfernen kann der Administrator.</p>}
       <div className="struct-list">
         {list.map((e, i) => (
-          <div key={e.key} className="struct-row">
+          <div key={e.key} className={`struct-row ${e.own ? 'own-row' : ''}`}>
             <input className="struct-icon" value={e.icon} maxLength={4} onChange={(ev) => set(i, { icon: ev.target.value })} title="Zeichen für die Kachel" />
             <input className="struct-name" value={e.name} onChange={(ev) => set(i, { name: ev.target.value })} />
             <label className="check small"><input type="checkbox" checked={!!e.must} onChange={(ev) => set(i, { must: ev.target.checked || undefined })} /> Pflicht</label>
             <label className="check small"><input type="checkbox" checked={!!e.photo} onChange={(ev) => set(i, { photo: ev.target.checked || undefined })} /> Foto</label>
             <button className="small" disabled={i === 0} onClick={() => move(i, -1)} title="nach oben">↑</button>
             <button className="small" disabled={i === list.length - 1} onClick={() => move(i, 1)} title="nach unten">↓</button>
-            <button className="small danger" title="Aus der Liste nehmen (vorhandene Ordner und Dateien bleiben)" onClick={() => {
+            {e.own && <span className="tag-changed" title={e.std ? `Standard: ${e.std.icon} ${e.std.name}` : undefined}>von dir geändert</span>}
+            {e.own && e.std && <button className="small" title="Wieder wie im Standard (danach „Speichern“)" onClick={() => setList(list.map((x, j) => (j === i ? { ...e.std! } : x)))}>↺</button>}
+            {isAdmin && <button className="small danger" title="Aus der Liste nehmen (vorhandene Ordner und Dateien bleiben)" onClick={() => {
               if (confirm(`„${e.name}“ aus der Liste nehmen?\nVorhandene Ordner und Dateien in den Baustellen bleiben erhalten.`)) setList(list.filter((_, j) => j !== i));
-            }}>✕</button>
+            }}>✕</button>}
           </div>
         ))}
       </div>
       <div className="row wrap" style={{ marginTop: 8 }}>
-        <button onClick={() => setList([...list, { key: 'k' + Date.now().toString(36), name: 'Neuer Ordner', icon: '📁' }])}>+ Ordner</button>
+        {isAdmin && <button onClick={() => setList([...list, { key: 'k' + Date.now().toString(36), name: 'Neuer Ordner', icon: '📁' }])}>+ Ordner</button>}
         <button className="primary" disabled={!dirty} onClick={save}>Speichern</button>
+        {!isAdmin && <button onClick={reset}>↺ Standard</button>}
         <button disabled={dirty} title="Bei bestehenden Baustellen fehlende Ordner anlegen" onClick={async () => {
           try { const r = await api.post('/api/folder-structure/apply'); setMsg(`${r.created} Ordner in den Baustellen angelegt.`); } catch (e: any) { setMsg(e.message); }
         }}>In allen Baustellen anlegen</button>
@@ -105,7 +114,7 @@ function FolderStructureSettings() {
   );
 }
 
-function GroupSettings({ groups, reloadGroups }: { groups: TradeGroup[]; reloadGroups: () => void }) {
+function GroupSettings({ groups, reloadGroups, isAdmin }: { groups: TradeGroup[]; reloadGroups: () => void; isAdmin: boolean }) {
   const [name, setName] = useState('');
   const [color, setColor] = useState('#0077cc');
   const run = async (fn: () => Promise<any>) => { try { await fn(); reloadGroups(); } catch (e: any) { alert(e.message); } };
@@ -114,16 +123,17 @@ function GroupSettings({ groups, reloadGroups }: { groups: TradeGroup[]; reloadG
       <h3>Gruppen / Gewerke</h3>
       <p className="hint">Jede Gruppe hat eine <b>Linienfarbe</b> und auf Wunsch eine <b>Füllfarbe</b> für die gefüllten Flächen der Symbole
         (z. B. Beleuchtung: gelb mit rotem Rahmen). Betriebsmittel werden im Plan und im PDF so dargestellt.</p>
-      <button className="full" onClick={() => {
+      {!isAdmin && <p className="hint own-hint">Änderst du hier Farbe oder Name, gilt das <b>nur für dich</b> (Plan und PDF) und ist orange markiert. Neue Gruppen gelten für alle. Löschen kann der Administrator.</p>}
+      {isAdmin && <button className="full" onClick={() => {
         if (!confirm('Gruppenfarben wie in der CAD-Legende übernehmen?\n\nElektro (Installationen) blau · Beleuchtung gelb mit rotem Rahmen · Sicherheitsbeleuchtung grün · Netzwerk (Datentechnik) grün · BMA rot · EMA grün.\nFehlende Gruppen (Beleuchtung, Sicherheitsbeleuchtung) werden angelegt. Andere Gruppen bleiben, wie sie sind.')) return;
         run(async () => { const r = await api.post('/api/groups/cad-colors'); alert(`Fertig: ${r.changed} Gruppen umgefärbt, ${r.created} neu angelegt.\nNeu eingefügte Leuchten kommen automatisch in „Beleuchtung“; bereits gesetzte Betriebsmittel behalten ihre Gruppe.`); });
-      }}>🎨 Farben wie CAD-Legende übernehmen</button>
+      }}>🎨 Farben wie CAD-Legende übernehmen</button>}
       <table className="table">
         <thead><tr><th>Linie</th><th>Name</th><th>Füllung</th><th></th></tr></thead>
         <tbody>
           {groups.map((g) => (
-            <GroupRow key={g.id} g={g} onSave={(n, c, f) => run(() => api.put(`/api/groups/${g.id}`, { name: n, color: c, fill: f }))}
-              onDelete={() => { if (confirm(`Gruppe „${g.name}“ löschen? Betriebsmittel dieser Gruppe werden danach „ohne Gruppe“ angezeigt.`)) run(() => api.del(`/api/groups/${g.id}`)); }} />
+            <GroupRow key={g.id} g={g} onReset={() => run(() => api.del(`/api/groups/${g.id}/own`))} onSave={(n, c, f) => run(() => api.put(`/api/groups/${g.id}`, { name: n, color: c, fill: f }))}
+              onDelete={isAdmin ? () => { if (confirm(`Gruppe „${g.name}“ löschen? Betriebsmittel dieser Gruppe werden danach „ohne Gruppe“ angezeigt.`)) run(() => api.del(`/api/groups/${g.id}`)); } : undefined} />
           ))}
         </tbody>
       </table>
@@ -136,16 +146,17 @@ function GroupSettings({ groups, reloadGroups }: { groups: TradeGroup[]; reloadG
   );
 }
 
-function GroupRow({ g, onSave, onDelete }: { g: TradeGroup; onSave: (n: string, c: string, f: string) => void; onDelete: () => void }) {
+function GroupRow({ g, onSave, onDelete, onReset }: { g: TradeGroup; onSave: (n: string, c: string, f: string) => void; onDelete?: () => void; onReset: () => void }) {
   const [n, setN] = useState(g.name);
   const [c, setC] = useState(g.color);
   const [f, setF] = useState(g.fill || '');
   useEffect(() => { setN(g.name); setC(g.color); setF(g.fill || ''); }, [g.name, g.color, g.fill]);
   const dirty = n !== g.name || c !== g.color || f !== (g.fill || '');
   return (
-    <tr>
+    <tr className={g.own ? 'own-row' : ''}>
       <td><input type="color" value={c} onChange={(e) => setC(e.target.value)} title="Linienfarbe" /></td>
-      <td><input value={n} onChange={(e) => setN(e.target.value)} /></td>
+      <td><input value={n} onChange={(e) => setN(e.target.value)} />
+        {g.own && g.std && <div className="own-note"><span className="tag-changed">von dir geändert</span> Standard: <span className="swatch" style={{ background: g.std.color }} />{g.std.fill && <span className="swatch" style={{ background: g.std.fill }} />} {g.std.name}</div>}</td>
       <td className="nowrap">
         <label className="check small" title="Gefüllte Flächen der Symbole in eigener Farbe (sonst in der Linienfarbe)">
           <input type="checkbox" checked={!!f} onChange={(e) => setF(e.target.checked ? '#ffe680' : '')} /> eigene
@@ -154,7 +165,8 @@ function GroupRow({ g, onSave, onDelete }: { g: TradeGroup; onSave: (n: string, 
       </td>
       <td className="nowrap">
         {dirty && <button className="small primary" onClick={() => onSave(n, c, f)}>Speichern</button>}
-        <button className="small danger" onClick={onDelete}>Löschen</button>
+        {g.own && !dirty && <button className="small" onClick={onReset} title="Meine Änderung verwerfen">↺ Standard</button>}
+        {onDelete && <button className="small danger" onClick={onDelete}>Löschen</button>}
       </td>
     </tr>
   );
@@ -173,7 +185,7 @@ function UserSettings({ me }: { me: User }) {
     <section className="card">
       <h3>Benutzer</h3>
       <div className="hint">
-        <b>Büro</b>: alles bearbeiten, Baustellen anlegen. <b>Monteur (Einfügen)</b>: darf Betriebsmittel/Texte einfügen – diese werden orange markiert, bis das Büro sie prüft.
+        <b>Büro</b>: alles bearbeiten, Baustellen anlegen; Änderungen an Symbolen, Gruppen und Ordnern gelten nur für den Benutzer selbst (der Admin ändert für alle). <b>Monteur (Einfügen)</b>: darf Betriebsmittel/Texte einfügen – diese werden orange markiert, bis das Büro sie prüft.
         <b> Monteur (Einfügen + Löschen)</b>: darf zusätzlich löschen – Löschungen werden ebenfalls nur markiert. Monteure dürfen keine Baustellen anlegen.
         Jeder frühere Stand bleibt als Version erhalten.
       </div>

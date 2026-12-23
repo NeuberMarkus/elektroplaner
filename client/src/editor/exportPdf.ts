@@ -44,6 +44,7 @@ import { fmtM2, parseScale, polyCentroid, roomArea } from './rooms';
 import { dimGeometry } from './shapes';
 import { partGeometry, partLabelPos } from './parts';
 import { getSymbol, SymbolDef, SYMBOL_BASE, HALO_R, STROKE, LABEL_SIZE, BADGE_SIZE } from '../symbols';
+import { textsUpsideDown, uprightTexts } from '../symbolEdit';
 import { deviceLabel, hexToRgb01, isActive } from '../util';
 import { countItems } from './count';
 
@@ -93,9 +94,10 @@ function textAt(page: PDFPage, M: Mat, x: number, y: number, str: string, size: 
   });
 }
 
-function drawSymbol(page: PDFPage, sym: SymbolDef, color: RGB, m: Mat, fonts: Fonts, halo: boolean, fillColor?: RGB | null) {
+function drawSymbol(page: PDFPage, sym: SymbolDef, color: RGB, m: Mat, fonts: Fonts, halo: boolean, fillColor?: RGB | null, flip = false) {
   if (halo) withMatrix(page, m, () => page.drawCircle({ x: 0, y: 0, size: HALO_R, color: fillColor || color, opacity: fillColor ? 0.3 : 0.18, borderWidth: 0 }));
-  for (const p of sym.prims) {
+  // flip = Symbol steht auf dem Kopf: Texte trotzdem lesbar (wie im Editor)
+  for (const p of flip ? uprightTexts(sym.prims) : sym.prims) {
     if ('img' in p) {
       const im = fonts.images.get(p.img);
       if (!im) continue;
@@ -109,7 +111,7 @@ function drawSymbol(page: PDFPage, sym: SymbolDef, color: RGB, m: Mat, fonts: Fo
           : p.fill && /^#[0-9a-f]{6}$/i.test(p.fill) ? rgb(...hexToRgb01(p.fill)) : undefined,
       }));
     } else {
-      withMatrix(page, chain(m, T(p.x, p.y), FLIP), () => {
+      withMatrix(page, chain(m, T(p.x, p.y), R(flip ? 180 : 0), FLIP), () => {
         const txt = safe(fonts.bold, p.text);
         const w = fonts.bold.widthOfTextAtSize(txt, p.size);
         page.drawText(txt, { x: -w / 2, y: -0.31 * p.size, size: p.size, font: fonts.bold, color });
@@ -362,7 +364,7 @@ export async function exportPlanPdf(args: {
       const sym = getSymbol(it.symbolId);
       const color = colorOf(groupKnown(it.groupId));
       const s = SYMBOL_BASE * (it.scale || 1) * symbolScale;
-      drawSymbol(page, sym, color, chain(M, T(it.x, it.y), R(it.rotation || 0), S(s * (shrink.get(it.id) ?? 1))), fonts, options.halo, fillOfGroup(groupKnown(it.groupId)));
+      drawSymbol(page, sym, color, chain(M, T(it.x, it.y), R(it.rotation || 0), S(s * (shrink.get(it.id) ?? 1))), fonts, options.halo, fillOfGroup(groupKnown(it.groupId)), textsUpsideDown(it.rotation));
       if (it.count > 1) {
         const txt = String(it.count);
         const fs = BADGE_SIZE * s;
